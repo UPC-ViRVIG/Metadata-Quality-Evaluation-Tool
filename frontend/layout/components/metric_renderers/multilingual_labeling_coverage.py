@@ -61,9 +61,23 @@ def render(metric: dict, datasets: list[dict],
 def _general_info_section(ds_details: list[dict]) -> html.Div:
     """
     Chart 1: tag distribution + literal tagging overview.
-    Also shows dominant language info as a stat row below the chart.
+    Also shows dominant language info as a stat row below the chart,
+    and how many literals sit on shared blank nodes and are not counted.
     """
     fig = charts.general_info_chart(ds_details)
+
+    unattributed_rows = []
+    for d in ds_details:
+        count = d["details"].get("general_info", {}).get("unattributed_literal_count")
+        if count:
+            prefix = f"{d['label']}: " if len(ds_details) > 1 else ""
+            unattributed_rows.append(html.P(
+                f"{prefix}{count:,} literal(s) sit on nameless nodes shared by "
+                f"several resources, or by none, and are not counted for any "
+                f"resource.",
+                className="text-muted mb-1",
+                style={"fontSize": "0.78rem", "fontStyle": "italic"},
+            ))
 
     dominant_rows = []
     for d in ds_details:
@@ -110,6 +124,7 @@ def _general_info_section(ds_details: list[dict]) -> html.Div:
         ], style={"display": "flex", "alignItems": "baseline"}),
         dcc.Graph(figure=fig, config={"displayModeBar": False}),
         html.Div(dominant_rows, className="mt-2") if dominant_rows else html.Div(),
+        html.Div(unattributed_rows, className="mt-2") if unattributed_rows else html.Div(),
     ])
 
 

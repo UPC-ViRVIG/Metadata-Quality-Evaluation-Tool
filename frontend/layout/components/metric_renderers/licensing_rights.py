@@ -101,7 +101,27 @@ def _signal_quality_section(ds_details: list[dict], comparison: bool) -> html.Di
     """
     Machine-readability and vocabulary-conformance scores, plus sample
     violation tables for literal-valued and unrecognized-URI statements.
+    A check with nothing to measure is named as not applying, since its
+    chart has no bar for it.
     """
+    not_applicable = []
+    for d in ds_details:
+        scores = d["details"].get("scores", {})
+        names = [name for key, name in (
+            ("machine_readability",    "machine readability"),
+            ("vocabulary_conformance", "vocabulary conformance"),
+        ) if key in scores and scores[key] is None]
+        if names:
+            prefix = f"{d['label']}: " if comparison else ""
+            not_applicable.append(html.P(
+                f"{prefix}Not applicable: {' and '.join(names)}. There are "
+                f"no rights statements of that kind to check, so "
+                f"{'they are' if len(names) > 1 else 'it is'} left out of "
+                f"the score.",
+                className="text-muted mb-1",
+                style={"fontSize": "0.78rem", "fontStyle": "italic"},
+            ))
+
     content = [
         section_label("Statement quality"),
         html.P(
@@ -115,6 +135,7 @@ def _signal_quality_section(ds_details: list[dict], comparison: bool) -> html.Di
             figure=charts.signal_quality_bar(ds_details),
             config={"displayModeBar": False},
         ),
+        *not_applicable,
     ]
 
     for d in ds_details:
