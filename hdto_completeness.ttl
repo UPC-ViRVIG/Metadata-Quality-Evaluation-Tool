@@ -1,0 +1,98 @@
+# HDTO structural completeness profile
+#
+# Only "must have" rules (sh:minCount), each taken from a shape in the
+# delivered SHACL files. Nothing is derived from the data, from ontology
+# scope notes or from comments. Duplicate caps (sh:maxCount), kind-of-thing
+# checks (sh:class, sh:nodeKind), value formats (sh:pattern, sh:datatype)
+# and policy rules are left to the files they came from.
+#
+# Sources: delivery-profile.ttl, hdto-profile.ttl, cidoc-profile.ttl.
+# cidoc-shapes.ttl and hdto-shapes.ttl declare no cardinality, so they
+# contribute nothing here.
+
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix crm:  <http://www.cidoc-crm.org/cidoc-crm/> .
+@prefix hdto: <http://isl.ics.forth.gr/ontology/echoes/> .
+@prefix cmp:  <http://example.org/shapes/hdto-completeness/> .
+
+# 1. A heritage entity has a digital twin.
+#    delivery-profile.ttl, ObjectIsWholeShape (minCount half of "exactly one").
+cmp:HeritageEntityHasTwinShape
+	a sh:NodeShape ;
+	sh:targetClass hdto:HC1_Heritage_Entity ;
+	sh:property [
+		sh:path hdto:HP1_has_digital_twin ;
+		sh:minCount 1 ;
+		sh:message "a heritage entity must have a digital twin" ;
+	] .
+
+# 2. A twin maintenance event has a time-span.
+#    hdto-profile.ttl, MaintenanceIsDatedShape (minCount half of "exactly one").
+cmp:MaintenanceHasTimeSpanShape
+	a sh:NodeShape ;
+	sh:targetClass hdto:HC11_Digital_Twin_Maintenance ;
+	sh:property [
+		sh:path crm:P4_has_time-span ;
+		sh:minCount 1 ;
+		sh:message "a digital twin maintenance event must have a time-span" ;
+	] .
+
+# 3. A thing with a provenance claim reaches at least one event.
+#    hdto-profile.ttl, ProvenanceClaimHasEventsShape (unchanged).
+cmp:ProvenanceClaimHasEventShape
+	a sh:NodeShape ;
+	sh:targetSubjectsOf hdto:HP36i_has_provenance_claim ;
+	sh:or (
+		[ sh:property [ sh:path crm:P24i_changed_ownership_through ; sh:minCount 1 ] ]
+		[ sh:property [ sh:path crm:P30i_custody_transferred_through ; sh:minCount 1 ] ]
+		[ sh:property [ sh:path crm:P12i_was_present_at ; sh:minCount 1 ] ]
+		[ sh:property [ sh:path crm:P13i_was_destroyed_by ; sh:minCount 1 ] ]
+		[ sh:property [ sh:path crm:P108i_was_produced_by ; sh:minCount 1 ] ]
+	) ;
+	sh:message "a thing with a provenance claim must reach at least one event (P24i, P30i, P12i, P13i or P108i)" .
+
+# 4. An identifier has a type and a value.
+#    cidoc-profile.ttl, IdentifierShape (minCount rules; nodeKind left out).
+cmp:IdentifierIsCompleteShape
+	a sh:NodeShape ;
+	sh:targetClass crm:E42_Identifier ;
+	sh:property [
+		sh:path crm:P2_has_type ;
+		sh:minCount 1 ;
+		sh:message "an identifier must say what kind of identifier it is" ;
+	] ;
+	sh:property [
+		sh:path crm:P190_has_symbolic_content ;
+		sh:minCount 1 ;
+		sh:message "an identifier must carry its value" ;
+	] .
+
+# 5. An acquisition or custody transfer has a type.
+#    cidoc-profile.ttl, AcquisitionIsTypedShape (minCount rule; nodeKind left out).
+cmp:ProvenanceEventIsTypedShape
+	a sh:NodeShape ;
+	sh:targetClass crm:E8_Acquisition, crm:E10_Transfer_of_Custody ;
+	sh:property [
+		sh:path crm:P2_has_type ;
+		sh:minCount 1 ;
+		sh:message "an acquisition or custody transfer must say what kind of event it is" ;
+	] .
+
+# 6. A value marked as an EDTF date carries the date.
+#    cidoc-profile.ttl, EDTFContentShape (minCount half; maxCount and the
+#    EDTF pattern left out). Same SPARQL target as the source.
+cmp:EdtfDateHasValueShape
+	a sh:NodeShape ;
+	sh:target [
+		a sh:SPARQLTarget ;
+		sh:select """
+			SELECT ?this WHERE {
+				?this <http://www.cidoc-crm.org/cidoc-crm/P2_has_type> <http://id.loc.gov/datatypes/edtf/EDTF> .
+			}
+		""" ;
+	] ;
+	sh:property [
+		sh:path crm:P190_has_symbolic_content ;
+		sh:minCount 1 ;
+		sh:message "a value typed as an EDTF date must carry the date" ;
+	] .

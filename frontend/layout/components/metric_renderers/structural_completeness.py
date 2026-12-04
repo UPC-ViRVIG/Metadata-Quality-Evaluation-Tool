@@ -119,7 +119,8 @@ def _summary_section(ds_details: list[dict], comparison: bool) -> html.Div:
     """
     Summary statistics table.
 
-    Rows: total records, mean completeness, median completeness,
+    Rows: total records, typed resources and how many of them the profile
+    did not check, mean completeness, median completeness,
     min/max completeness, and the profile used, with whether it was
     detected or selected and a link to its definition.
     Mean is placed first after total records as it gives the most
@@ -137,6 +138,10 @@ def _summary_section(ds_details: list[dict], comparison: bool) -> html.Div:
 
     rows_spec = [
         ("total_records",              "Total Records",
+         lambda v: f"{v:,}"),
+        ("typed_resources",            "Typed Resources",
+         lambda v: f"{v:,}"),
+        ("unchecked_resources",        "Typed Resources Not Checked",
          lambda v: f"{v:,}"),
         ("median_record_completeness", "Median Completeness",
          lambda v: f"{round(v * 100)}%"),

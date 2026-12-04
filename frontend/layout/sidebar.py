@@ -575,6 +575,7 @@ def build_add_source_modal() -> dbc.Modal:
                             {"label": "RDF/XML (.rdf)",  "value": "xml"},
                             {"label": "N-Triples (.nt)", "value": "nt"},
                             {"label": "N3 (.n3)",        "value": "n3"},
+                            {"label": "JSON-LD (.jsonld)", "value": "json-ld"},
                         ],
                         value="turtle",
                     ),

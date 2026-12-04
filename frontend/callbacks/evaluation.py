@@ -14,7 +14,8 @@ Nothing else may output to it, or the two sources of dataset results
 would overwrite each other.
 """
 
-from dash import ALL, Input, Output, State, callback, ctx, html, no_update
+from dash import (ALL, Input, Output, State, callback, clientside_callback,
+                  ctx, html, no_update)
 import dash_bootstrap_components as dbc
 
 from api_client import check_before_run, run_evaluation, APIError
@@ -167,6 +168,22 @@ def _run_warning_content(warnings: list[dict]) -> tuple[list, list]:
         for metric_id, label in actions.items()
     ]
     return body, buttons
+
+
+# "Yes, evaluate" closes the confirmation window in the browser straight
+# away. The run callback only closes it once the evaluation has finished,
+# so until then the window would hide the loading animation on the run
+# button, and nothing would show that the evaluation is under way.
+clientside_callback(
+    """
+    function(n_clicks) {
+        return n_clicks ? false : window.dash_clientside.no_update;
+    }
+    """,
+    Output("modal-run-warning", "is_open", allow_duplicate=True),
+    Input("btn-run-confirm",    "n_clicks"),
+    prevent_initial_call=True,
+)
 
 
 @callback(

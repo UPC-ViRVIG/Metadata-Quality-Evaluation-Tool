@@ -162,6 +162,9 @@ def _analysis_card_body(m: dict) -> list:
     tooltip = m.get("tooltip", "")
     description = m.get("description", "")
     tip_id = f"tip-card-{m['metric_id']}"
+    # A metric may say, in one sentence, that its score covers only part
+    # of the data; it is shown on the card so the score is not misread.
+    notice = (m.get("details") or {}).get("notice")
 
     return [
         dbc.Row([
@@ -189,6 +192,11 @@ def _analysis_card_body(m: dict) -> list:
                    "whiteSpace": "nowrap", "overflow": "hidden",
                    "textOverflow": "ellipsis"},
         ),
+        html.Small(
+            notice,
+            className="text-warning-emphasis d-block mt-1",
+            style={"fontSize": "0.75rem"},
+        ) if notice else html.Span(),
         dbc.Tooltip(
             [html.Strong(tooltip), html.Br(),
              html.Small(description, style={"color": "#dee2e6"})],

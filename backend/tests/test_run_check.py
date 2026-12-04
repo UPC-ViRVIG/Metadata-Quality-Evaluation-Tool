@@ -6,8 +6,10 @@ Unit tests for the check made before a run.
 A profile the user chose is never replaced. Before the run, the user is
 asked to confirm it when it targets no records in the data, or when
 Auto would choose another profile; the warning says how many records it
-covers. Auto itself is never questioned. After a confirmed run, a choice
-that targets nothing is reported as not applicable, with no score.
+covers. The profile Auto picks is not replaced either, but the user is
+asked to confirm it when it leaves typed resources unchecked. After a
+confirmed run, a choice that targets nothing is reported as not
+applicable, with no score.
 
 Every test stores added profiles in a temporary folder.
 """
@@ -66,12 +68,42 @@ def _check(data_ttl: str, profile: str | None) -> list[dict]:
     )
 
 
-def test_auto_is_never_questioned():
-    """Auto picks what fits, so there is nothing to confirm."""
+def test_auto_covering_every_resource_is_quiet():
+    """Auto's pick checks every typed resource: nothing to confirm."""
 
     register_profile("museum.ttl", SHAPES)
 
     assert _check(PROXIES, None) == []
+
+
+def test_auto_covering_part_of_the_data_is_reported():
+    """Auto picks the added profile, which leaves the proxy unchecked."""
+
+    register_profile("museum.ttl", SHAPES)
+
+    [warning] = _check(PAINTINGS + PROXIES, None)
+
+    assert warning["message"].startswith("Auto chose museum")
+    assert "covers only part" in warning["message"]
+    assert "applies to 2 resource(s)" in warning["lines"][0]
+    assert "1 of the 3 typed resource(s)" in warning["lines"][0]
+    assert warning["action"] == "Choose another profile"
+
+
+def test_the_result_says_how_much_of_the_data_was_checked():
+    """The run records the coverage, and a notice when it is partial."""
+
+    register_profile("museum.ttl", SHAPES)
+    graph = Graph()
+    graph.parse(data=PAINTINGS + PROXIES, format="turtle")
+
+    details = StructuralCompletenessMetric().evaluate(
+        DatasetContext("d", "d", graph)
+    ).details
+
+    assert details["typed_resources"] == 3
+    assert details["unchecked_resources"] == 1
+    assert "1 of the 3 typed resource(s)" in details["notice"]
 
 
 def test_a_fitting_choice_needs_no_confirmation():

@@ -735,6 +735,8 @@ class StructuralCompletenessMetric(MetricPlugin):
             return self.error_result(str(e))
 
         total_records = len(all_records)
+        typed         = {str(s) for s in graph.subjects(RDF.type, None)}
+        unchecked     = len(typed - all_records)
 
         per_record_scores = compute_per_record_scores(
             expected, failed_constraints(results_graph)
@@ -753,6 +755,8 @@ class StructuralCompletenessMetric(MetricPlugin):
             "low_confidence":             low_confidence,
             "scoring_version":            SCORING_VERSION,
             "total_records":              total_records,
+            "typed_resources":            len(typed),
+            "unchecked_resources":        unchecked,
             "median_record_completeness": round(statistics.median(score_values), 4),
             "min_record_completeness":    round(min(score_values), 4),
             "max_record_completeness":    round(max(score_values), 4),
@@ -775,6 +779,15 @@ class StructuralCompletenessMetric(MetricPlugin):
                 "Results may not reflect domain-specific requirements."
             )
 
+        # Shown on the metric card, so a score over part of the data is
+        # not read as a score over all of it.
+        if unchecked:
+            details["notice"] = (
+                f"Checked {total_records:,} resource(s); {unchecked:,} of the "
+                f"{len(typed):,} typed resource(s) are not covered by "
+                f"{profiles[profile_name]['name']}."
+            )
+
         return MetricResult(
             metric_id=self.id,
             name=self.name,
@@ -786,15 +799,16 @@ class StructuralCompletenessMetric(MetricPlugin):
 
     def check_before_run(self, context: DatasetContext) -> list[dict]:
         """
-        Ask for confirmation when a chosen profile does not fit the data.
+        Ask for confirmation when the profile does not fit the data.
 
-        Only a profile the user chose is checked; Auto picks a profile
-        that fits by definition. A choice is reported when it targets no
-        records here, when Auto would pick a different profile for this
-        data, or when it leaves typed resources unchecked. The warning
-        states how many records the choice covers, so a partial fit is
-        visible before the run. The choice is never replaced: the user
-        either confirms it or changes it.
+        A choice is reported when it targets no records here, when Auto
+        would pick a different profile for this data, or when it leaves
+        typed resources unchecked. The profile Auto picks is reported
+        when it leaves typed resources unchecked, since a score over part
+        of the data would otherwise read as a score over all of it. The
+        warning states how many records the profile covers, so a partial
+        fit is visible before the run. Neither is replaced: the user
+        either confirms the profile or changes it.
 
         Parameters
         ----------
@@ -806,19 +820,21 @@ class StructuralCompletenessMetric(MetricPlugin):
         -------
         list[dict]
             At most one warning, as MetricPlugin.check_before_run
-            describes; empty when the choice fits or is Auto.
+            describes; empty when the profile covers every typed resource
+            and, if chosen, is the one Auto would pick.
         """
         try:
             choice = self.resolve_options(context.options.get(self.id))["profile"]
         except MetricConfigurationError:
             return []   # evaluate reports an invalid choice itself
-        if choice == AUTO_PROFILE:
-            return []
+        auto = choice == AUTO_PROFILE
 
         graph = context.graph
         profiles = all_profiles()
         try:
             detected, _ = choose_profile(graph)
+            if auto:
+                choice = detected
             shapes_graph = load_shapes(profiles[choice]["file"])
         except (ProfileDetectionError, ShapeProfileNotFoundError,
                 MetricConfigurationError):
@@ -832,6 +848,21 @@ class StructuralCompletenessMetric(MetricPlugin):
             return []
 
         name  = profiles[choice]["name"]
+        if auto:
+            # Auto's own pick: the only thing to report is coverage.
+            return [{
+                "message": f"Auto chose {name}, which covers only part of "
+                           f"this source's data." if matched else
+                           f"Auto chose {name}, which matches nothing in "
+                           f"this source's data.",
+                "lines":   [
+                    f"{name} applies to {matched:,} resource(s) here; "
+                    f"{unchecked:,} of the {len(typed):,} typed resource(s) "
+                    f"are not checked by it."
+                ],
+                "action":  "Choose another profile",
+            }]
+
         lines = [
             f"{name} applies to {matched:,} resource(s) here; "
             f"{unchecked:,} of the {len(typed):,} typed resource(s) are not "
