@@ -32,8 +32,12 @@ rule counted every literal as untagged text, which lowered the score of
 any resource with such values. Results carry scoring_version so the two
 can be told apart.
 
-Per-class rates cover named resources only: blank nodes carry no
-rdf:type and therefore cannot be attributed to any class.
+Resources are the named ones. Text on a blank node is counted for the
+named resource that alone points to it, directly or through other such
+nodes: in CIDOC CRM a title, an identifier or a description is a node
+of its own, and version 2 missed all of that text. Text on a blank node
+pointed to by several resources, or by none, is counted for no
+resource; general_info reports how many such literals there are.
 """
 
 from collections import defaultdict
@@ -50,8 +54,9 @@ from metrics.metrics_exceptions import EmptyGraphError
 # Maximum number of distinct language columns before collapsing into "other"
 MAX_LANGUAGES = 10
 
-# Version 2 counts textual literals only; version 1 counted every literal
-SCORING_VERSION = 2
+# Version 2 counts textual literals only; version 1 counted every literal.
+# Version 3 also counts the text on blank nodes a resource owns.
+SCORING_VERSION = 3
 
 # Datatypes of literals that hold text. Language-tagged literals have no
 # datatype in RDFLib, so None covers them as well as plain literals.
@@ -68,9 +73,16 @@ def _is_valid_bcp47(tag: str) -> bool:
     """Return True if tag conforms to BCP 47 (simplified check)."""
     return bool(_BCP47_RE.match(tag))
 
-def _collect_resource_data(graph: Graph) -> dict:
+def _blank_node_owners(graph: Graph) -> dict:
     """
-    Single pass over the graph collecting per-resource literal stats.
+    Map each blank node to the named resource whose description it is part of.
+
+    A blank node belongs to the resource that alone points to it, such as
+    the title node of an object. Ownership follows a chain of such nodes,
+    so a title's own nodes belong to the object too. A blank node pointed
+    to by more than one subject, or by none, belongs to no resource: it
+    is shared, like the record of the run that composed every twin, and
+    its text would otherwise be counted once for each resource reaching it.
 
     Parameters
     ----------
@@ -79,20 +91,84 @@ def _collect_resource_data(graph: Graph) -> dict:
 
     Returns
     -------
-    dict keyed by subject URI string:
+    dict
+        Blank nodes mapped to the URIRef of their owning resource. Blank
+        nodes with no owner are absent.
+    """
+    parents: dict[BNode, list] = defaultdict(list)
+    for subject, predicate, obj in graph:
+        if isinstance(obj, BNode) and predicate != RDF.type:
+            parents[obj].append(subject)
+
+    owners: dict[BNode, URIRef] = {}
+    for node in parents:
+        chain = []
+        current = node
+        # Climb single-parent links until a named resource is reached;
+        # the visited chain also stops a cycle of blank nodes.
+        while (isinstance(current, BNode) and current not in chain
+               and current not in owners and len(parents.get(current, [])) == 1):
+            chain.append(current)
+            current = parents[current][0]
+        owner = owners.get(current) if isinstance(current, BNode) else current
+        if isinstance(owner, URIRef):
+            for link in chain:
+                owners[link] = owner
+    return owners
+
+
+def _collect_resource_data(graph: Graph) -> tuple[dict, int]:
+    """
+    Single pass over the graph collecting per-resource literal stats.
+
+    Text on a blank node is counted for the named resource that owns it
+    (see _blank_node_owners): in CIDOC CRM a title or a description is a
+    node of its own, and its text belongs to the object it describes.
+    Text on a blank node with no owner is not counted for any resource;
+    the number of such literals is returned so it can be reported.
+
+    Parameters
+    ----------
+    graph: rdf.Graph:
+        RDF graph to be evaluated
+
+    Returns
+    -------
+    tuple
+        Structure:
+
+            (
+                resources,
+                unattributed_count
+            )
+
+        resources is a dict keyed by subject URI string:
         {
             "types": set[str],
             "tagged_count": int
                 Number of literals with any language tag
-            "untagged_count": int   
+            "untagged_count": int
                 Number of plain string literals (no lang tag)
-            "lang_literal_counts": {lang: int}  
+            "lang_literal_counts": {lang: int}
                 Number of literals of each language
         }
+        unattributed_count is the number of textual literals on blank
+        nodes that belong to no resource.
     """
     resources: dict[str, dict] = {}
+    owners = _blank_node_owners(graph)
+    unattributed = 0
 
     for subject, predicate, obj in graph:
+        if isinstance(subject, BNode):
+            if predicate == RDF.type:
+                continue
+            if not isinstance(obj, Literal) or obj.datatype not in TEXTUAL_DATATYPES:
+                continue
+            if subject not in owners:
+                unattributed += 1
+                continue
+            subject = owners[subject]
         if not isinstance(subject, URIRef):
             continue
         if predicate == RDF.type:
@@ -133,7 +209,7 @@ def _collect_resource_data(graph: Graph) -> dict:
         else:
             resources[uri]["untagged_count"] += 1
 
-    return resources
+    return resources, unattributed
 
 
 def _compute_general_info(resources: dict) -> dict:
@@ -400,7 +476,7 @@ class MultilingualLabelingCoverageMetric(MetricPlugin):
                 f"Dataset '{context.dataset_id}' contains an empty graph."
             )
 
-        resources = _collect_resource_data(graph)
+        resources, unattributed = _collect_resource_data(graph)
 
         if not resources:
             return self.error_result(
@@ -408,6 +484,7 @@ class MultilingualLabelingCoverageMetric(MetricPlugin):
             )
 
         general_info = _compute_general_info(resources)
+        general_info["unattributed_literal_count"] = unattributed
         language_distribution = _compute_language_distribution(resources)
         top_languages, has_other = _select_top_languages(
             language_distribution, MAX_LANGUAGES

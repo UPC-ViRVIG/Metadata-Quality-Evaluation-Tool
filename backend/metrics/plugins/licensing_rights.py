@@ -42,13 +42,16 @@ drawn from:
 
 Score
 -----
-The overall score is the unweighted mean of the three area scores.
-Coverage is computed at the resource level, grouped by rdf:type and
-size-weighted, the same way property_coverage.py measures completeness.
-Machine readability and vocabulary conformance are computed only over
-the rights signals that were actually found — a dataset with no rights
-information at all scores 1.0 on both (coverage already penalizes the
-absence; these two areas would otherwise penalize the same gap twice).
+The overall score is the unweighted mean of the area scores that
+apply. Coverage is computed at the resource level, grouped by rdf:type
+and size-weighted, the same way property_coverage.py measures
+completeness. Machine readability and vocabulary conformance are
+computed only over the rights signals that were actually found, so
+with nothing to measure they do not apply: their score is None and
+they are left out of the mean. A dataset with no rights information
+at all therefore scores its coverage, 0.0. Version 1 scored both
+areas 1.0 in that case, which lifted such a dataset to 0.67; results
+carry scoring_version so the two can be told apart.
 
 Rights category distribution (not scored)
 ------------------------------------------
@@ -90,6 +93,10 @@ from export import export_cache
 MAX_SAMPLES = 50
 
 METRIC_ID = "licensing_rights"
+
+# Version 2 leaves out areas with nothing to measure; version 1 scored
+# them 1.0.
+SCORING_VERSION = 2
 
 EXPORT_CATEGORIES = [
     "missing_rights",
@@ -425,14 +432,14 @@ def _compute_rights_coverage(
     }, missing
 
 
-def _compute_machine_readability(signals: list[dict]) -> tuple[float, dict, list[dict]]:
+def _compute_machine_readability(signals: list[dict]) -> tuple[float | None, dict, list[dict]]:
     """
     Compute machine readability score and details.
 
     Proportion of rights signals expressed as a URI rather than a
-    literal (or blank node). Defaults to 1.0 when no rights signals
-    exist at all, so the absence of rights information is only
-    penalised once, by the coverage score.
+    literal (or blank node). None when no rights signals exist at all:
+    there is nothing to measure, and the absence of rights information
+    is penalised by the coverage score alone.
 
     Parameters
     ----------
@@ -441,14 +448,14 @@ def _compute_machine_readability(signals: list[dict]) -> tuple[float, dict, list
 
     Returns
     -------
-    tuple[float, dict, list[dict]]
+    tuple[float | None, dict, list[dict]]
         Score, details dict, and the complete list of non-URI-valued
         signal dicts, for export.
     """
     total = len(signals)
     literal_signals = [s for s in signals if not s["is_uri"]]
     invalid_count = len(literal_signals)
-    score = round(1 - invalid_count / total, 4) if total else 1.0
+    score = round(1 - invalid_count / total, 4) if total else None
 
     by_property: dict[str, int] = defaultdict(int)
     for s in literal_signals:
@@ -465,13 +472,13 @@ def _compute_machine_readability(signals: list[dict]) -> tuple[float, dict, list
     }, literal_signals
 
 
-def _compute_vocabulary_conformance(signals: list[dict]) -> tuple[float, dict, list[dict]]:
+def _compute_vocabulary_conformance(signals: list[dict]) -> tuple[float | None, dict, list[dict]]:
     """
     Compute vocabulary conformance score and details.
 
     Proportion of URI-valued rights signals matching a recognized
-    rights vocabulary. Defaults to 1.0 when no URI-valued signals
-    exist, for the same reason as machine readability.
+    rights vocabulary. None when no URI-valued signals exist, for the
+    same reason as machine readability.
 
     Parameters
     ----------
@@ -480,7 +487,7 @@ def _compute_vocabulary_conformance(signals: list[dict]) -> tuple[float, dict, l
 
     Returns
     -------
-    tuple[float, dict, list[dict]]
+    tuple[float | None, dict, list[dict]]
         Score, details dict, and the complete list of unrecognized
         URI-valued signal dicts, for export.
     """
@@ -488,7 +495,7 @@ def _compute_vocabulary_conformance(signals: list[dict]) -> tuple[float, dict, l
     total = len(uri_signals)
     unrecognized = [s for s in uri_signals if not s["recognized"]]
     invalid_count = len(unrecognized)
-    score = round(1 - invalid_count / total, 4) if total else 1.0
+    score = round(1 - invalid_count / total, 4) if total else None
 
     return score, {
         "total_uri_signals":  total,
@@ -559,7 +566,8 @@ class LicensingRightsMetric(MetricPlugin):
         Returns
         -------
         MetricResult
-            Score: unweighted mean of the three area scores.
+            Score: unweighted mean of the area scores that apply; an
+            area with nothing to measure scores None and is left out.
             Details: structured data for each concern area with capped
             samples for frontend display, plus an unscored rights
             category distribution.
@@ -602,8 +610,10 @@ class LicensingRightsMetric(MetricPlugin):
             raw["signals"]
         )
 
+        # An area with nothing to measure (None) does not apply.
         overall_score = round(
-            statistics.mean([coverage_score, mr_score, vc_score]), 4
+            statistics.mean([s for s in (coverage_score, mr_score, vc_score)
+                             if s is not None]), 4
         )
 
         export_cache.store(
@@ -620,6 +630,7 @@ class LicensingRightsMetric(MetricPlugin):
         )
 
         details = {
+            "scoring_version": SCORING_VERSION,
             "scores": {
                 "rights_coverage":        coverage_score,
                 "machine_readability":    mr_score,

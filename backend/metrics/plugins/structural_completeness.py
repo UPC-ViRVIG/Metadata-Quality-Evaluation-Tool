@@ -44,7 +44,7 @@ apart.
 import hashlib
 from pathlib import Path
 from pyshacl import validate
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import SH, RDF, RDFS
 import statistics
@@ -546,7 +546,9 @@ def compute_class_statistics(
     Computes summary statistics of completeness scores grouped by rdf:type.
 
     Each record contributes to all of its rdf:type classes.
-    Records without a type are grouped under "Unknown".
+    Records without a type are grouped under "Unknown". Records are keyed
+    by their string form, so a blank node is looked up again as a blank
+    node; looked up as a URI it would have no type.
 
     Parameters
     ----------
@@ -571,7 +573,8 @@ def compute_class_statistics(
     class_scores: dict[str, list[float]] = {}
 
     for record_uri, score in per_record_scores.items():
-        types = list(data_graph.objects(URIRef(record_uri), RDF.type))
+        types = (list(data_graph.objects(URIRef(record_uri), RDF.type))
+                 or list(data_graph.objects(BNode(record_uri), RDF.type)))
         class_labels = [str(t) for t in types] if types else ["Unknown"]
 
         for label in class_labels:

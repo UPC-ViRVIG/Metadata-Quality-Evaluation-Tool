@@ -108,6 +108,9 @@ def signal_quality_bar(ds_details: list[dict]) -> go.Figure:
     Grouped bar comparing machine readability and vocabulary
     conformance scores across datasets.
 
+    A score of None means there was nothing to measure: no bar is drawn
+    for it, rather than one at 0% or 100%.
+
     Parameters
     ----------
     ds_details : list[dict]
@@ -124,15 +127,16 @@ def signal_quality_bar(ds_details: list[dict]) -> go.Figure:
     for i, d in enumerate(ds_details):
         scores = d["details"].get("scores", {})
         vals = [
-            scores.get("machine_readability", 0.0),
-            scores.get("vocabulary_conformance", 0.0),
+            scores.get("machine_readability"),
+            scores.get("vocabulary_conformance"),
         ]
         fig.add_bar(
             name=d["label"],
             x=categories,
             y=vals,
             marker_color=COLORS[i % len(COLORS)] if comparison else "#5B6EF5",
-            text=[f"{round(v * 100, 1)}%" for v in vals],
+            text=[f"{round(v * 100, 1)}%" if v is not None else ""
+                  for v in vals],
             textposition="outside",
             hovertemplate="<b>%{x}</b><br>Score: %{y:.1%}<extra></extra>",
             showlegend=comparison,
