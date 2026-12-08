@@ -61,6 +61,8 @@ from models.dataset_context import DatasetContext
 from models.metric_result import MetricResult
 from metrics.metrics_exceptions import EmptyGraphError
 from export import export_cache
+from datetime import date
+import calendar
 
 # Maximum number of sample violations sent to the frontend per area.
 # The full lists are stored in the export cache separately.
@@ -82,11 +84,31 @@ _XSD_VALIDATORS = {
     str(XSD.gYear):              re.compile(r"^[+-]?\d{4,}(Z|[+-]\d{2}:\d{2})?$"),
     str(XSD.gYearMonth):         re.compile(r"^\d{4}-\d{2}(Z|[+-]\d{2}:\d{2})?$"),
     str(XSD.hexBinary):          re.compile(r"^([0-9a-fA-F]{2})*$"),
-    str(XSD.base64Binary):       re.compile(r"^[A-Za-z0-9+/]*={0,2}$"),
-    str(XSD.anyURI):             re.compile(r"^\S+$"),
-    str(XSD.nonNegativeInteger): re.compile(r"^\+?\d+$"),
-    str(XSD.positiveInteger):    re.compile(r"^\+?[1-9]\d*$"),
+    str(XSD.base64Binary):          re.compile(r"^[A-Za-z0-9+/]*={0,2}$"),
+    str(XSD.anyURI):                re.compile(r"^\S+$"),
+    str(XSD.nonNegativeInteger):    re.compile(r"^\+?\d+$"),
+    str(XSD.positiveInteger):       re.compile(r"^\+?[1-9]\d*$"),
+    str(XSD.int):                   re.compile(r"^[+-]?\d+$"),
+    str(XSD.long):                  re.compile(r"^[+-]?\d+$"),
+    str(XSD.short):                 re.compile(r"^[+-]?\d+$"),
+    str(XSD.negativeInteger):       re.compile(r"^-0*[1-9]\d*$"),
+    str(XSD.time):                  re.compile(r"^\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$"),
+    str(XSD.gMonth):                re.compile(r"^--\d{2}(Z|[+-]\d{2}:\d{2})?$"),
+    str(XSD.gDay):                  re.compile(r"^---\d{2}(Z|[+-]\d{2}:\d{2})?$"),
+    str(XSD.gMonthDay):             re.compile(r"^--\d{2}-\d{2}(Z|[+-]\d{2}:\d{2})?$"),
+    str(XSD.duration):              re.compile(r"^-?P(?!$)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$"),
 }
+
+_DATE_PARTS = {
+    str(XSD.date):       re.compile(r"^(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})"),
+    str(XSD.dateTime):   re.compile(r"^(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})T(?P<h>\d{2}):(?P<mi>\d{2}):(?P<s>\d{2})"),
+    str(XSD.time):       re.compile(r"^(?P<h>\d{2}):(?P<mi>\d{2}):(?P<s>\d{2})"),
+    str(XSD.gYearMonth): re.compile(r"^(?P<y>\d{4})-(?P<m>\d{2})"),
+    str(XSD.gMonthDay):  re.compile(r"^--(?P<m>\d{2})-(?P<d>\d{2})"),
+    str(XSD.gMonth):     re.compile(r"^--(?P<m>\d{2})"),
+    str(XSD.gDay):       re.compile(r"^---(?P<d>\d{2})"),
+}
+
 
 METRIC_ID = "foundational_format_consistency"
 
@@ -179,7 +201,33 @@ def _is_valid_datatype_value(value: str, datatype: str) -> bool:
     validator = _XSD_VALIDATORS.get(datatype)
     if validator is None:
         return True
-    return bool(validator.match(value.strip()))
+    value = value.strip()
+    if not validator.match(value):
+        return False
+    if datatype in (str(XSD.date), str(XSD.dateTime)):
+        return _valid_calendar(value, datatype)
+    return True
+
+
+def _valid_calendar(value: str, datatype: str) -> bool:
+    """Check that the month, day and time numbers of a date-like value exist."""
+    p = {k: int(v) for k, v in _DATE_PARTS[datatype].match(value).groupdict().items()}
+    if "m" in p and not 1 <= p["m"] <= 12:
+        return False
+    if "d" in p:
+        if "y" in p:
+            max_day = calendar.monthrange(p["y"], p["m"])[1]
+        elif "m" in p:
+            max_day = calendar.monthrange(2000, p["m"])[1]  # leap year, so --02-29 is allowed
+        else:
+            max_day = 31
+        if not 1 <= p["d"] <= max_day:
+            return False
+    if "h" in p:
+        if (p["h"], p["mi"], p["s"]) == (24, 0, 0):  # end of day, legal in XSD
+            return True
+        return p["h"] < 24 and p["mi"] < 60 and p["s"] < 60
+    return True
 
 
 def _build_class_violation_rates(
@@ -624,6 +672,7 @@ def _compute_datatype_correctness(raw: dict) -> tuple[float, dict]:
         "class_violation_rates": class_violation_rates,
         "samples": issues[:MAX_SAMPLES],
     }
+
 
 
 def _compute_language_tag_format(raw: dict) -> tuple[float, dict]:
