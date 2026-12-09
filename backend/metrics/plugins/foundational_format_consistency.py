@@ -98,6 +98,32 @@ _XSD_VALIDATORS = {
     str(XSD.gMonthDay):             re.compile(r"^--\d{2}-\d{2}(Z|[+-]\d{2}:\d{2})?$"),
     str(XSD.duration):              re.compile(r"^-?P(?!$)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$"),
 }
+_CRM = "http://www.cidoc-crm.org/cidoc-crm/"
+_P90 = URIRef(_CRM + "P90_has_value")
+_P2  = URIRef(_CRM + "P2_has_type")
+
+# Getty AAT measurement types whose value must be greater than 0.
+# This list is a tool assumption, not stated by AAT.
+_POSITIVE_DIMENSION_TYPES = {
+    "http://vocab.getty.edu/aat/" + n for n in (
+        "300055644",  # height
+        "300055647",  # width
+        "300404164",  # breadth
+        "300072633",  # depth
+        "300055645",  # length
+        "300055624",  # diameter
+        "300055646",  # thickness
+        "300055623",  # circumference
+        "300055621",  # area
+        "300312044",  # footprint
+        "300055649",  # volume
+        "300404430",  # capacity
+        "300056240",  # weight
+    )
+}
+
+_PLAIN_NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+
 
 _DATE_PARTS = {
     str(XSD.date):       re.compile(r"^(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})"),
@@ -228,6 +254,24 @@ def _valid_calendar(value: str, datatype: str) -> bool:
             return True
         return p["h"] < 24 and p["mi"] < 60 and p["s"] < 60
     return True
+
+
+def _positive_dimension_issues(graph) -> list:
+    """Find P90_has_value literals of AAT size types that are not numbers above 0."""
+    issues = []
+    for dim, value in graph.subject_objects(_P90):
+        types = {str(t) for t in graph.objects(dim, _P2)} & _POSITIVE_DIMENSION_TYPES
+        if not types:
+            continue
+        text = str(value).strip()
+        if not _PLAIN_NUMBER.match(text) or float(text) <= 0:
+            issues.append({
+                "subject":  str(dim),
+                "property": str(_P90),
+                "value":    text[:200],
+                "datatype": sorted(types)[0],
+            })
+    return issues
 
 
 def _build_class_violation_rates(
@@ -538,7 +582,7 @@ def _collect(graph: Graph) -> dict:
                     "subject":  subject_str,
                     "property": predicate_str,
                 })
-
+    datatype_issues.extend(_positive_dimension_issues(graph))
     return {
         "subject_types":   dict(subject_types),
         "uri_issues":      uri_issues,
