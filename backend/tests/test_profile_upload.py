@@ -20,6 +20,7 @@ from rdflib import Graph
 import main
 from metrics import profile_store
 from metrics.plugins.structural_completeness import (
+    PROFILES,
     StructuralCompletenessMetric,
     all_profiles,
     describe_profiles,
@@ -297,12 +298,14 @@ def _auto_profile(data_ttl: str) -> str:
     ).details["profile"]
 
 
-def test_auto_uses_an_added_profile_that_matches_the_data():
-    """An added profile wins over built-in detection when it applies."""
+def test_auto_never_uses_an_added_profile():
+    """An added profile is used only where it is chosen, even when it
+    matches the data and others were added too."""
 
-    profile_id = register_profile("museum.ttl", SHAPES)
+    register_profile("museum.ttl", SHAPES)
+    register_profile("crm.ttl", RANGE_SHAPES)
 
-    assert _auto_profile(DATA) == profile_id
+    assert _auto_profile(DATA) in PROFILES
 
 
 def test_auto_falls_back_when_no_added_profile_matches():
@@ -314,19 +317,6 @@ def test_auto_falls_back_when_no_added_profile_matches():
         @prefix ore: <http://www.openarchives.org/ore/terms/> .
         <http://example.org/proxy> a ore:Proxy .
     """) == "edm"
-
-
-def test_auto_picks_the_added_profile_matching_most_records():
-    """Between two that apply, the one covering more records is used."""
-
-    register_profile("museum.ttl", SHAPES)
-    crm_id = register_profile("crm.ttl", RANGE_SHAPES)
-
-    # Two paintings for the museum profile; three resources for crm.
-    assert _auto_profile(DATA + """
-        ex:d1 a ex:Death ; ex:died ex:x1 .
-        ex:d2 a ex:Death ; ex:died ex:x2 .
-    """) == crm_id
 
 
 # ------------------------------------------------------------------

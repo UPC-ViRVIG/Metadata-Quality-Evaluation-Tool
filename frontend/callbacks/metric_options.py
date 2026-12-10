@@ -174,9 +174,9 @@ def render_metric_options(is_open, metric_id, metric_options, profiles,
                 "(sh:targetClass, sh:targetNode, sh:targetSubjectsOf, "
                 "sh:targetObjectsOf or a SPARQL target). SPARQL checks and "
                 "targets are accepted when they only read the data (no SERVICE "
-                "or FROM); SHACL rules are not. Sources on "
-                "Auto use an added profile whenever it matches records in their "
-                "data, in preference to the built-in ones.",
+                "or FROM); SHACL rules are not. An added profile is used only "
+                "for the sources it is chosen for; Auto picks among the "
+                "built-in ones.",
                 className="text-muted d-block mt-1",
                 style={"fontSize": "0.75rem"},
             ),

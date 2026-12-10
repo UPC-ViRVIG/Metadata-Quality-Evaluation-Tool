@@ -43,8 +43,8 @@ def isolated_store(tmp_path, monkeypatch):
     """
     Keep profiles users added out of these tests.
 
-    Auto prefers added profiles, so a profile in backend/uploads that
-    happens to match a fixture would otherwise change the outcome.
+    A test that adds a profile would otherwise leave it in
+    backend/uploads, where the dashboard and later runs would find it.
     """
     monkeypatch.setattr(profile_store, "UPLOAD_DIR", tmp_path / "profiles")
 
