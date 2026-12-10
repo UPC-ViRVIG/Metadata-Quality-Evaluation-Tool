@@ -18,9 +18,9 @@ The profile can also be chosen per dataset through the profile option.
 Detection still runs, so a choice that differs from what the data
 suggests is reported alongside the result rather than hidden. Besides the
 built-in profiles, users can add their own SHACL files, kept by
-metrics/profile_store.py. Auto prefers an added profile: if any added
-profile targets records in the data, the one targeting the most is used,
-and only otherwise does detection fall back to the built-in vocabularies.
+metrics/profile_store.py. An added profile is used only where it is
+chosen; Auto always detects among the built-in profiles, so a profile
+added once does not decide later runs.
 
 Score
 -----
@@ -225,46 +225,6 @@ def detect_profile(graph: Graph) -> tuple[str, Path]:
         raise ProfileDetectionError(
             f"Failed to detect schema profile from graph: {e}"
         ) from e
-
-
-def choose_profile(graph: Graph) -> tuple[str, Path]:
-    """
-    Pick the profile Auto uses, preferring profiles users have added.
-
-    An added profile is a deliberate statement of what the data should
-    meet, so it wins whenever it applies at all: the added profile whose
-    shapes target the most records in graph is used. Only when no added
-    profile targets anything does detection fall back to the built-in
-    vocabularies, as detect_profile describes.
-
-    Parameters
-    ----------
-    graph : rdflib.Graph
-        The data being evaluated.
-
-    Returns
-    -------
-    tuple[str, pathlib.Path]
-        The chosen profile id and its shapes file.
-
-    Raises
-    ------
-    ProfileDetectionError
-        If built-in detection fails.
-    """
-    best = None
-    for profile_id, profile in profile_store.uploaded_profiles().items():
-        try:
-            shapes_graph = load_shapes(profile["file"])
-        except (ShapeProfileNotFoundError, MetricConfigurationError):
-            continue
-        matched = len(record_constraints(shapes_graph, graph))
-        if matched and (best is None or matched > best[0]):
-            best = (matched, profile_id, profile["file"])
-
-    if best is not None:
-        return best[1], best[2]
-    return detect_profile(graph)
 
 
 def describe_profiles() -> list[dict]:
@@ -673,7 +633,7 @@ class StructuralCompletenessMetric(MetricPlugin):
             return self.error_result(str(e))
 
         try:
-            detected_profile, detected_path = choose_profile(graph)
+            detected_profile, detected_path = detect_profile(graph)
         except ProfileDetectionError as e:
             return self.error_result(str(e))
 
@@ -767,7 +727,10 @@ class StructuralCompletenessMetric(MetricPlugin):
             "class_statistics":           compute_class_statistics(per_record_scores, graph),
         }
 
-        if profile_source == "selected" and profile_name != detected_profile:
+        # Detection only knows the built-in profiles, so an added profile
+        # always differs from it, and saying so would tell the user nothing.
+        if (profile_source == "selected" and profile_name != detected_profile
+                and not profiles[profile_name]["uploaded"]):
             details["detected_profile"] = detected_profile
             details["warning"] = (
                 f"{profiles[profile_name]['name']} was selected, "
@@ -806,7 +769,9 @@ class StructuralCompletenessMetric(MetricPlugin):
 
         A choice is reported when it targets no records here, when Auto
         would pick a different profile for this data, or when it leaves
-        typed resources unchecked. The profile Auto picks is reported
+        typed resources unchecked. Auto picks only among the built-in
+        profiles, so for an added profile a different pick is mentioned
+        but is not by itself a reason to ask. The profile Auto picks is reported
         when it leaves typed resources unchecked, since a score over part
         of the data would otherwise read as a score over all of it. The
         warning states how many records the profile covers, so a partial
@@ -824,7 +789,7 @@ class StructuralCompletenessMetric(MetricPlugin):
         list[dict]
             At most one warning, as MetricPlugin.check_before_run
             describes; empty when the profile covers every typed resource
-            and, if chosen, is the one Auto would pick.
+            and, if chosen, is an added profile or the one Auto would pick.
         """
         try:
             choice = self.resolve_options(context.options.get(self.id))["profile"]
@@ -835,7 +800,7 @@ class StructuralCompletenessMetric(MetricPlugin):
         graph = context.graph
         profiles = all_profiles()
         try:
-            detected, _ = choose_profile(graph)
+            detected, _ = detect_profile(graph)
             if auto:
                 choice = detected
             shapes_graph = load_shapes(profiles[choice]["file"])
@@ -847,7 +812,10 @@ class StructuralCompletenessMetric(MetricPlugin):
         matched   = len(records)
         typed     = {str(s) for s in graph.subjects(RDF.type, None)}
         unchecked = len(typed - records)
-        if matched and detected == choice and not unchecked:
+        # Auto never picks an added profile, so differing from Auto says
+        # nothing about one the user added.
+        differs = detected != choice and not profiles[choice]["uploaded"]
+        if matched and not differs and not unchecked:
             return []
 
         name  = profiles[choice]["name"]
@@ -880,7 +848,7 @@ class StructuralCompletenessMetric(MetricPlugin):
             lines.append(
                 f"Auto would choose {profiles[detected]['name']} for this data."
             )
-        mismatch = not matched or detected != choice
+        mismatch = not matched or differs
         return [{
             "message": f"The chosen profile, {name}, does not match this "
                        f"source's data." if mismatch else

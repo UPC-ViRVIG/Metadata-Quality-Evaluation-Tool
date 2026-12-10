@@ -5,8 +5,9 @@ Unit tests for the check made before a run.
 
 A profile the user chose is never replaced. Before the run, the user is
 asked to confirm it when it targets no records in the data, or when
-Auto would choose another profile; the warning says how many records it
-covers. The profile Auto picks is not replaced either, but the user is
+Auto would choose another built-in profile; the warning says how many
+records it covers. Auto picks only among the built-in profiles, so an
+added profile is used only where it is chosen. The profile Auto picks is not replaced either, but the user is
 asked to confirm it when it leaves typed resources unchecked. After a
 confirmed run, a choice that targets nothing is reported as not
 applicable, with no score.
@@ -77,21 +78,19 @@ def test_auto_covering_every_resource_is_quiet():
 
 
 def test_auto_covering_part_of_the_data_is_reported():
-    """Auto picks the added profile, which leaves the proxy unchecked."""
-
-    register_profile("museum.ttl", SHAPES)
+    """Auto picks EDM, which leaves the paintings unchecked."""
 
     [warning] = _check(PAINTINGS + PROXIES, None)
 
-    assert warning["message"].startswith("Auto chose museum")
+    assert warning["message"].startswith("Auto chose Europeana")
     assert "covers only part" in warning["message"]
-    assert "applies to 2 resource(s)" in warning["lines"][0]
-    assert "1 of the 3 typed resource(s)" in warning["lines"][0]
+    assert "applies to 1 resource(s)" in warning["lines"][0]
+    assert "2 of the 3 typed resource(s)" in warning["lines"][0]
     assert warning["action"] == "Choose another profile"
 
 
-def test_the_result_says_how_much_of_the_data_was_checked():
-    """The run records the coverage, and a notice when it is partial."""
+def test_auto_does_not_pick_an_added_profile():
+    """An added profile that fits the data is still not Auto's pick."""
 
     register_profile("museum.ttl", SHAPES)
     graph = Graph()
@@ -100,6 +99,40 @@ def test_the_result_says_how_much_of_the_data_was_checked():
     details = StructuralCompletenessMetric().evaluate(
         DatasetContext("d", "d", graph)
     ).details
+
+    assert details["profile"] == "edm"
+    assert details["profile_source"] == "detected"
+
+
+def test_a_chosen_added_profile_is_not_flagged_as_unlike_auto():
+    """Choosing an added profile that covers everything needs no
+    confirmation, and its result carries no mismatch warning, although
+    Auto would pick a built-in profile."""
+
+    profile_id = register_profile("museum.ttl", SHAPES)
+    graph = Graph()
+    graph.parse(data=PAINTINGS, format="turtle")
+    options = {"structural_completeness": {"profile": profile_id}}
+
+    assert _check(PAINTINGS, profile_id) == []
+    details = StructuralCompletenessMetric().evaluate(
+        DatasetContext("d", "d", graph, options=options)
+    ).details
+    assert "warning" not in details
+    assert "detected_profile" not in details
+
+
+def test_the_result_says_how_much_of_the_data_was_checked():
+    """The run records the coverage, and a notice when it is partial."""
+
+    profile_id = register_profile("museum.ttl", SHAPES)
+    graph = Graph()
+    graph.parse(data=PAINTINGS + PROXIES, format="turtle")
+
+    details = StructuralCompletenessMetric().evaluate(DatasetContext(
+        "d", "d", graph,
+        options={"structural_completeness": {"profile": profile_id}},
+    )).details
 
     assert details["typed_resources"] == 3
     assert details["unchecked_resources"] == 1
