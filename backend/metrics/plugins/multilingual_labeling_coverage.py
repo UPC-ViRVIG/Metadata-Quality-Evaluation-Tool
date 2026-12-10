@@ -123,6 +123,7 @@ def _collect_resource_data(graph: Graph) -> dict:
                 "lang_literal_counts": defaultdict(int),
             }
 
+
         lang = obj.language 
         if lang:
             if not _is_valid_bcp47(lang):          
