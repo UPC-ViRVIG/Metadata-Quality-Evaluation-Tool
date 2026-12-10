@@ -35,6 +35,7 @@ import re
 from rdflib import Graph, URIRef, Literal, BNode
 from rdflib.namespace import RDF, XSD
 
+
 from metrics.metric_plugin import MetricPlugin
 from models.dataset_context import DatasetContext
 from models.metric_result import MetricResult
