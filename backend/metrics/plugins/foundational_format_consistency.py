@@ -135,6 +135,53 @@ _DATE_PARTS = {
     str(XSD.gDay):       re.compile(r"^---(?P<d>\d{2})"),
 }
 
+def _iso_date_issue(value: str):
+    """Return the reason a date-like text breaks the ISO 8601 recommendation, or None."""
+    text = value.strip()
+    if not _DATE_LIKE.match(text) or _YEAR_SPAN.match(text):
+        return None                                        # prose, ranges: not judged
+    if not _ISO_DATE.match(text):
+        return "date is not in ISO 8601 form (YYYY, YYYY-MM or YYYY-MM-DD)"
+    if len(text) == 4:
+        return None
+    datatype = XSD.date if len(text) == 10 else XSD.gYearMonth
+    if not _valid_calendar(text, str(datatype)):
+        return "date has a month or day that does not exist"
+    return None
+
+def _year_issue(value: str):
+    """Return the reason a text is not a four-digit year, or None."""
+    if not _YEAR.match(value.strip()):
+        return "value is not a four-digit year"
+    return None
+
+# rule name -> (check function, label shown in the export)
+_EDM_CHECKS = {
+    "date": (_iso_date_issue, "ISO 8601"),
+    "year": (_year_issue,     "year"),
+}
+# cc:deprecatedOn is left out: it is typed xsd:date, so the datatype check covers it.
+# EDM property -> rule name. Add new EDM properties here.
+_EDM_RULES = {
+    "http://purl.org/dc/elements/1.1/date":              "date",
+    "http://purl.org/dc/terms/created":                  "date",
+    "http://purl.org/dc/terms/issued":                   "date",
+    "http://purl.org/dc/terms/temporal":                 "date",
+    "http://www.europeana.eu/schemas/edm/begin":         "date",
+    "http://www.europeana.eu/schemas/edm/end":           "date",
+    "http://rdvocab.info/ElementsGr2/dateOfBirth":       "date",
+    "http://rdvocab.info/ElementsGr2/dateOfDeath":       "date",
+    "http://rdvocab.info/ElementsGr2/dateOfEstablishment": "date",
+    "http://rdvocab.info/ElementsGr2/dateOfTermination": "date",
+    "http://www.europeana.eu/schemas/edm/year":          "year",
+}
+
+_DATE_LIKE = re.compile(r"^\d{1,4}([-/.]\d{1,4}){0,2}$")   # looks like a date
+_ISO_DATE  = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")      # YYYY, YYYY-MM, YYYY-MM-DD
+_YEAR_SPAN = re.compile(r"^\d{4}[-/]\d{4}$")               # 1850-1900, left alone
+_YEAR      = re.compile(r"^\d{4}$")
+
+
 
 METRIC_ID = "foundational_format_consistency"
 
@@ -272,6 +319,7 @@ def _positive_dimension_issues(graph) -> list:
                 "datatype": sorted(types)[0],
             })
     return issues
+
 
 
 def _build_class_violation_rates(
@@ -566,7 +614,17 @@ def _collect(graph: Graph) -> dict:
                         "value":    value_str[:200],
                         "datatype": str(obj.datatype),
                     })
-
+            elif predicate_str in _EDM_RULES:
+                check, label = _EDM_CHECKS[_EDM_RULES[predicate_str]]
+                reason = check(value_str)
+                if reason:
+                    datatype_issues.append({
+                        "subject": subject_str,
+                        "property": predicate_str,
+                        "value": value_str[:200],
+                        "datatype": label,
+                        "issue": reason,
+                    })
             if obj.language:
                 all_lang += 1
                 if not _is_valid_lang_tag(obj.language):
