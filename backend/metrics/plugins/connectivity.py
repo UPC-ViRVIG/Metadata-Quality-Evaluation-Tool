@@ -114,6 +114,12 @@ REQUEST_TIMEOUT = 3.0
 MAX_CONCURRENCY = 200
 MAX_PER_HOST    = 8
 
+# Before a run, the user is asked to confirm when checking could take
+# at least this long if servers respond slowly. The estimate assumes
+# every request times out and is retried once with GET, so it is an
+# upper bound rather than a prediction.
+SLOW_RUN_WARNING_SECONDS = 60
+
 _HTTP_SCHEMES = {"http", "https"}
 
 # Classification buckets, shared by scoring, export, and the frontend charts.
@@ -438,6 +444,72 @@ def _collect(graph: Graph) -> dict:
     return {"uris": uris, "subject_types": dict(subject_types)}
 
 
+def _estimate_check(uris: set[str]) -> dict:
+    """
+    Estimate how long checking the given URIs could take, without any
+    network request.
+
+    Only syntactically valid http(s) URIs are counted, since every
+    other URI is scored without a request. Requests to one host run
+    at most MAX_PER_HOST at a time, and at most MAX_CONCURRENCY run
+    overall, so the slowest case is set by whichever limit needs the
+    most rounds. Each round is counted as a HEAD and a GET that both
+    time out.
+
+    Parameters
+    ----------
+    uris : set of str
+        Distinct URIs found in the graph.
+
+    Returns
+    -------
+    dict with keys:
+        request_count  — number of URIs that would be requested
+        host_counts    — {host: number of URIs requested from it}
+        worst_seconds  — upper bound on the checking time, in seconds
+    """
+    host_counts: dict[str, int] = defaultdict(int)
+    for uri in uris:
+        if not _is_valid_uri(uri):
+            continue
+        parsed = urlparse(uri)
+        if parsed.scheme.lower() in _HTTP_SCHEMES:
+            host_counts[parsed.netloc.lower()] += 1
+
+    request_count = sum(host_counts.values())
+    host_rounds   = max((-(-n // MAX_PER_HOST) for n in host_counts.values()),
+                        default=0)
+    global_rounds = -(-request_count // MAX_CONCURRENCY)
+    rounds        = max(host_rounds, global_rounds)
+
+    return {
+        "request_count": request_count,
+        "host_counts":   dict(host_counts),
+        "worst_seconds": rounds * 2 * REQUEST_TIMEOUT,
+    }
+
+
+def _format_duration(seconds: float) -> str:
+    """
+    Describe a duration in round, readable units.
+
+    Parameters
+    ----------
+    seconds : float
+        The duration to describe.
+
+    Returns
+    -------
+    str
+        For example "about 40 seconds", "about 8 minutes", "about 2 hours".
+    """
+    if seconds < 90:
+        return f"about {round(seconds)} seconds"
+    if seconds < 90 * 60:
+        return f"about {round(seconds / 60)} minutes"
+    return f"about {round(seconds / 3600)} hours"
+
+
 # ---------------------------------------------------------------------------
 # Metric plugin
 # ---------------------------------------------------------------------------
@@ -450,6 +522,49 @@ class ConnectivityMetric(MetricPlugin):
     """
 
     id = METRIC_ID
+
+    def check_before_run(self, context: DatasetContext) -> list[dict]:
+        """
+        Ask for confirmation when checking the URIs could take long.
+
+        Counts the URIs that would be requested and the hosts they are
+        on, without sending any request. A warning is given only when
+        the slowest case reaches SLOW_RUN_WARNING_SECONDS, so small
+        datasets run without being asked. The metric is never removed
+        from the run: the user either confirms or changes the selection.
+
+        Parameters
+        ----------
+        context : DatasetContext
+            Contains the RDF graph that would be evaluated.
+
+        Returns
+        -------
+        list[dict]
+            At most one warning, as MetricPlugin.check_before_run
+            describes; empty when checking is expected to be quick.
+        """
+        estimate = _estimate_check(_collect(context.graph)["uris"])
+        if estimate["worst_seconds"] < SLOW_RUN_WARNING_SECONDS:
+            return []
+
+        hosts = estimate["host_counts"]
+        top_host, top_count = max(hosts.items(), key=lambda item: item[1])
+        lines = [
+            f"{estimate['request_count']:,} URI(s) on {len(hosts):,} host(s) "
+            f"will be requested, at most {MAX_PER_HOST} at a time from any "
+            f"one host.",
+            f"The most are on {top_host} ({top_count:,}).",
+            f"If servers respond slowly, checking could take up to "
+            f"{_format_duration(estimate['worst_seconds'])}; it is usually "
+            f"much quicker.",
+        ]
+        return [{
+            "message": "Connectivity checks every URI over the network, "
+                       "so this evaluation may take a while.",
+            "lines":   lines,
+            "action":  "Change metric selection",
+        }]
 
     def evaluate(self, context: DatasetContext) -> MetricResult:
         """
