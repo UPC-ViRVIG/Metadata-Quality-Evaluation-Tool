@@ -172,9 +172,10 @@ def populate_metrics(_):
 
 
 @callback(
+    Output("modal-upload",           "data",     allow_duplicate=True),
     Output("input-file-path",        "value",    allow_duplicate=True),
     Output("input-file-format",      "value",    allow_duplicate=True),
-    Output("upload-source-feedback", "children"),
+    Output("upload-source-feedback", "children", allow_duplicate=True),
     Output("upload-source-file",     "contents", allow_duplicate=True),
     Input("upload-source-file",      "contents"),
     State("upload-source-file",      "filename"),
@@ -184,18 +185,20 @@ def upload_source_file_callback(contents, filename):
     """
     Send a dropped RDF file to the backend and point the source at it.
 
-    The backend stores the file and reports back where it put it, which
-    is what fills the path field, so an uploaded file becomes an
-    ordinary rdf_file source with no special handling downstream. The
-    format is set from the backend's guess, which also saves the user
-    from picking the wrong serialisation by hand.
+    The backend parses the file into memory, without storing it, and
+    reports back an upload id, which confirm_modal turns into an upload
+    source. Parsing happens on upload, so a file that is not readable
+    RDF is refused here rather than at the first run.
 
     Outputs
     -------
+    modal-upload.data
+        The upload source configuration: {type, upload_id, filename,
+        format}.
     input-file-path.value
-        Path the backend stored the file at.
+        Cleared, so the source uses the upload rather than a path.
     input-file-format.value
-        Serialisation guessed from the file extension.
+        Serialisation the backend parsed the file as.
     upload-source-feedback.children
         What was uploaded, or why it was refused.
     upload-source-file.contents
@@ -214,6 +217,7 @@ def upload_source_file_callback(contents, filename):
         Structure:
 
             (
+                upload_config,
                 file_path,
                 file_format,
                 feedback_message,
@@ -222,36 +226,35 @@ def upload_source_file_callback(contents, filename):
 
     """
     if not contents:
-        return no_update, no_update, no_update, None
+        return no_update, no_update, no_update, no_update, None
 
     try:
         payload = base64.b64decode(contents.split(",", 1)[-1])
     except (ValueError, TypeError):
-        return no_update, no_update, "Could not read the selected file.", None
+        return (no_update, no_update, no_update,
+                "Could not read the selected file.", None)
 
     from api_client import upload_source_file, APIError
 
     try:
         stored = upload_source_file(filename or "upload.ttl", payload)
     except APIError as exc:
-        return no_update, no_update, exc.message, None
+        return no_update, no_update, no_update, exc.message, None
 
     size_kb = max(1, round(stored["size_bytes"] / 1024))
-    message = f"Uploaded {stored['filename']} ({size_kb:,} KB)."
-    file_format = stored.get("format")
-    if file_format:
-        # Naming the format makes a wrong guess visible, since it comes
-        # from the file extension rather than from the contents.
-        message += f" Format set to {file_format}."
-    else:
-        message += " Could not tell the format from the name — please pick one."
+    # Naming the format makes a wrong guess visible, since it comes from
+    # the file extension rather than from the contents.
+    message = (f"Uploaded {stored['filename']} ({size_kb:,} KB, "
+               f"{stored['triple_count']:,} triples, read as "
+               f"{stored['format']}).")
+    upload_config = {
+        "type":      "upload",
+        "upload_id": stored["upload_id"],
+        "filename":  stored["filename"],
+        "format":    stored["format"],
+    }
 
-    return (
-        stored["file_path"],
-        file_format or no_update,
-        message,
-        None,
-    )
+    return upload_config, "", stored["format"], message, None
 
 
 @callback(
@@ -302,6 +305,8 @@ def sync_metric_selection(checklist_values, checklist_options):
     Output("input-endpoint-url",   "value"),
     Output("input-sparql-query",   "value"),
     Output("modal-source-feedback","children"),
+    Output("modal-upload",         "data",     allow_duplicate=True),
+    Output("upload-source-feedback", "children", allow_duplicate=True),
     # Triggers
     Input("btn-add-source",   "n_clicks"),
     Input("btn-modal-cancel", "n_clicks"),
@@ -335,6 +340,10 @@ def open_or_close_modal(
         Modal form field state.
     modal-source-feedback.children
         Validation or error feedback.
+    modal-upload.data
+        The uploaded file the source uses, or None.
+    upload-source-feedback.children
+        Names the uploaded file of a source being edited.
     """
     trigger = ctx.triggered_id
 
@@ -344,7 +353,7 @@ def open_or_close_modal(
             False,
             no_update, no_update, no_update, no_update,
             no_update, no_update, no_update, no_update,
-            "",
+            "", no_update, no_update,
         )
 
     # Add
@@ -360,6 +369,8 @@ def open_or_close_modal(
             "",            # endpoint url
             "",            # sparql query
             "",            # feedback
+            None,          # no uploaded file yet
+            "",            # upload feedback
         )
 
     # Edit
@@ -367,31 +378,39 @@ def open_or_close_modal(
         # Guard: only act when a click actually happened
         if not any(n for n in (_edit_clicks or []) if n):
             return (False, no_update, no_update, no_update, no_update,
-                    no_update, no_update, no_update, no_update, "")
+                    no_update, no_update, no_update, no_update, "",
+                    no_update, no_update)
 
         source_id = trigger["index"]
         source    = next((s for s in (sources or []) if s["id"] == source_id), None)
 
         if source is None:
             return (False, no_update, no_update, no_update, no_update,
-                    no_update, no_update, no_update, no_update, "")
+                    no_update, no_update, no_update, no_update, "",
+                    no_update, no_update)
 
         cfg = source["source_config"]
+        # An uploaded file is shown under the RDF File type, as it was
+        # chosen there.
+        is_upload = cfg["type"] == "upload"
         return (
             True,
             "Edit Data Source",
             source_id,
             source["label"],
-            cfg["type"],
-            cfg.get("file_path",     ""),
+            "rdf_file" if is_upload else cfg["type"],
+            cfg.get("file_path") or "",
             cfg.get("format",        "turtle"),
             cfg.get("endpoint_url",  ""),
             cfg.get("query",         ""),
             "",
+            cfg if is_upload else None,
+            f"Uses the uploaded file {cfg.get('filename')}." if is_upload else "",
         )
 
     return (False, no_update, no_update, no_update, no_update,
-            no_update, no_update, no_update, no_update, "")
+            no_update, no_update, no_update, no_update, "",
+            no_update, no_update)
 
 @callback(
     Output("source-fields-rdf",    "style"),
@@ -436,6 +455,7 @@ def toggle_source_fields(source_type):
     State("input-file-format",   "value"),
     State("input-endpoint-url",  "value"),
     State("input-sparql-query",  "value"),
+    State("modal-upload",        "data"),
     prevent_initial_call=True,
 )
 def confirm_modal(
@@ -445,6 +465,7 @@ def confirm_modal(
     label, source_type,
     file_path, file_format,
     endpoint_url, sparql_query,
+    upload_config,
 ):
     """
     Persist dataset/source configuration changes. 
@@ -466,10 +487,12 @@ def confirm_modal(
     if not label:
         return no_update, "Please enter a label.", no_update
 
-    if source_type == "rdf_file":
-        file_path = (file_path or "").strip()
+    file_path = (file_path or "").strip()
+    if source_type == "rdf_file" and upload_config and not file_path:
+        source_config = upload_config
+    elif source_type == "rdf_file":
         if not file_path:
-            return no_update, "Please enter a file path.", no_update
+            return no_update, "Please upload a file or enter a path.", no_update
         source_config = {
             "type":      "rdf_file",
             "file_path": file_path,
@@ -591,6 +614,7 @@ def render_source_list(sources, current_children):
     if ctx.triggered_id == "store-sources" and current_children:
         triggered_keys = [
             (s["id"], s["label"], s["source_config"].get("file_path", "")
+             or s["source_config"].get("upload_id", "")
              or s["source_config"].get("endpoint_url", ""))
             for s in sources
         ]
