@@ -34,7 +34,8 @@ POST /profiles/upload
 DELETE /profiles/{profile_id}
     Removes a profile a user added.
 POST /sources/upload
-    Stores an RDF file uploaded from the dashboard as a local source.
+    Parses an RDF file uploaded from the dashboard into memory as an
+    upload source.
 
 Graph loading, caching, and scope filtering all happen further down the
 stack — the router never touches a graph directly.
@@ -42,6 +43,7 @@ stack — the router never touches a graph directly.
 
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 import io
 import json
 import logging
@@ -50,7 +52,6 @@ import re
 from engine.evaluation_engine import EvaluationEngine
 from datasource.datasource_factory import DataSourceFactory
 from datasource.upload_store import save as save_upload, UploadError
-from graph.graph_cache import get_or_load
 from graph.ontology_extractor import extract
 
 from export.export_cache import get as get_export
@@ -237,8 +238,10 @@ def get_ontology(request: OntologyRequest):
     """
     Returns the class hierarchy found in the dataset.
 
-    Uses get_or_load so that a subsequent /evaluate call for the same
-    source reuses the cached graph at zero cost.
+    The data source caches the graph it loads, so a subsequent /evaluate
+    call for the same source reuses it at zero cost. It is cached under
+    the source's own key only, so the graph counts once against the
+    cache limit.
 
     Parameters
     ----------
@@ -256,11 +259,7 @@ def get_ontology(request: OntologyRequest):
     source_config = request.source_config.model_dump()
 
     try:
-        def _load():
-            datasource = DataSourceFactory.create(source_config)
-            return datasource.load()
-
-        graph = get_or_load(source_config, _load)
+        graph = DataSourceFactory.create(source_config).load()
 
     except Exception as exc:
         raise HTTPException(
@@ -655,40 +654,43 @@ def import_results(payload: dict | list = Body(...)):
 @router.post("/sources/upload", response_model=FileUploadResponse)
 async def upload_source_file(filename: str, request: Request):
     """
-    Store an RDF file uploaded from the dashboard.
+    Parse an RDF file uploaded from the dashboard into memory.
 
     The file arrives as the raw request body rather than as a multipart
     form, which keeps the backend free of an additional dependency, and
-    the filename travels as a query parameter. The stored path is
-    returned so the client can use it as an ordinary rdf_file source.
+    the filename travels as a query parameter. Nothing is written to
+    disk: the graph is kept in the graph cache, and the upload id that
+    finds it there is returned for use in an upload source.
 
     This is the only asynchronous endpoint in the module: reading the
-    request body is awaited.
+    request body is awaited. Parsing runs in the thread pool, so a large
+    file does not stop the server answering other requests meanwhile.
 
     Parameters
     ----------
     filename : str
-        Name of the uploaded file, used to derive the stored name and to
-        guess the serialisation format.
+        Name of the uploaded file, used to name the source and to guess
+        the serialisation format.
     request : Request
         Carries the raw file contents as its body.
 
     Returns
     -------
     FileUploadResponse
-        Where the file was stored, its name, guessed format and size.
+        The upload id, the file's name, format, size and triple count.
 
     Raises
     ------
     HTTPException 400
-        If the file is empty or has no usable name.
+        If the file is empty, has no usable name or extension, cannot be
+        parsed, or has more triples than the server can hold.
     HTTPException 413
         If the file exceeds the upload size limit.
     """
     content = await request.body()
 
     try:
-        stored = save_upload(filename, content)
+        stored = await run_in_threadpool(save_upload, filename, content)
     except UploadError as exc:
         status = 413 if "larger than" in str(exc) else 400
         raise HTTPException(status_code=status, detail=str(exc)) from exc

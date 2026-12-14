@@ -1,86 +1,97 @@
 """
 tests/test_upload_store.py
 --------------------------
-Unit tests for the uploaded file store.
+Unit tests for the uploaded file intake and the upload source.
 
-Covers the contract the upload endpoint depends on: a stored file is
-readable at the returned path, its serialisation is guessed from the
-extension, and a client-supplied name can neither escape the upload
-directory nor collide with an earlier upload.
-
-Files are written into the real upload directory and removed again, so
-the suite needs no server and no fixtures.
+Covers the contract the upload endpoint depends on: an upload is parsed
+into memory and nothing is written to disk, the upload source finds the
+graph by its id, a re-upload gets a new id, the serialisation is guessed
+from the extension, a client-supplied name is reduced to a safe single
+component, and the cases that must be refused. Also covers what a user
+sees once the graph has left memory: a request to upload again.
 """
 
 import pytest
-from pathlib import Path
 
+import graph.graph_cache as graph_cache
+import datasource.upload_store as upload_store
+from datasource.datasource_factory import DataSourceFactory
+from datasource.datasource_exceptions import DataSourceLoadError
 from datasource.upload_store import (
     MAX_UPLOAD_BYTES,
-    UPLOAD_DIR,
     UploadError,
     save,
+    source_config,
 )
 
 
 TURTLE = b'<http://example.org/a> <http://purl.org/dc/elements/1.1/title> "A" .\n'
 
 
-@pytest.fixture
-def cleanup():
-    """Remove whatever a test stored, leaving the directory as found."""
-    stored: list[str] = []
-    yield stored
-    for path in stored:
-        Path(path).unlink(missing_ok=True)
+@pytest.fixture(autouse=True)
+def empty_cache():
+    """Run every test against an empty graph cache."""
+    graph_cache.clear()
+    yield
+    graph_cache.clear()
+
+
+def _load(result: dict):
+    """Load an upload the way an evaluation does."""
+    return DataSourceFactory.create({
+        "type":      "upload",
+        "upload_id": result["upload_id"],
+        "filename":  result["filename"],
+    }).load()
 
 
 # ------------------------------------------------------------------
 # SUCCESS CASES
 # ------------------------------------------------------------------
 
-def test_saved_file_is_readable_at_returned_path(cleanup):
-    """The path handed back must load as an ordinary local file."""
+def test_upload_is_loaded_by_its_id():
+    """The id handed back must load as the parsed graph."""
 
     result = save("dataset.ttl", TURTLE)
-    cleanup.append(result["file_path"])
 
-    assert Path(result["file_path"]).read_bytes() == TURTLE
+    assert len(_load(result)) == 1
+    assert result["triple_count"] == 1
     assert result["size_bytes"] == len(TURTLE)
     assert result["filename"] == "dataset.ttl"
 
 
+def test_nothing_is_written_to_disk(tmp_path, monkeypatch):
+    """An upload leaves no file behind, wherever the process runs."""
+
+    monkeypatch.chdir(tmp_path)
+    save("dataset.ttl", TURTLE)
+
+    assert not hasattr(upload_store, "UPLOAD_DIR")
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize("name,expected", [
     ("dataset.ttl",    "turtle"),
-    ("dataset.rdf",    "xml"),
     ("dataset.nt",     "nt"),
     ("dataset.n3",     "n3"),
-    ("dataset.jsonld", "json-ld"),
-    ("dataset.bin",    None),
 ])
-def test_format_is_guessed_from_the_extension(name, expected, cleanup):
-    """An unrecognised extension reports no format rather than a wrong one."""
+def test_format_is_guessed_from_the_extension(name, expected):
+    """The format comes from the name, and the file is parsed as it."""
 
-    result = save(name, TURTLE)
-    cleanup.append(result["file_path"])
-
-    assert result["format"] == expected
+    assert save(name, TURTLE)["format"] == expected
 
 
-def test_same_name_twice_does_not_overwrite(cleanup):
+def test_same_file_twice_gets_a_new_id():
     """
-    Re-uploading must land at a new path.
+    Re-uploading must get a new id.
 
-    The graph cache is keyed by source configuration, not by
-    modification time, so reusing a path would serve the previous
-    contents from cache.
+    The graph cache is keyed by source configuration, so reusing an id
+    would serve the previous contents.
     """
     first = save("dataset.ttl", TURTLE)
-    second = save("dataset.ttl", TURTLE + b"\n")
-    cleanup.extend([first["file_path"], second["file_path"]])
+    second = save("dataset.ttl", TURTLE)
 
-    assert first["file_path"] != second["file_path"]
-    assert Path(first["file_path"]).exists()
+    assert first["upload_id"] != second["upload_id"]
 
 
 # ------------------------------------------------------------------
@@ -93,22 +104,19 @@ def test_same_name_twice_does_not_overwrite(cleanup):
     "/etc/passwd.ttl",
     "C:\\Windows\\evil.ttl",
 ])
-def test_client_name_cannot_escape_the_upload_directory(name, cleanup):
-    """Only the final path component of a supplied name is used."""
+def test_client_name_is_reduced_to_its_final_component(name):
+    """Only the final path component of a supplied name is kept."""
 
     result = save(name, TURTLE)
-    cleanup.append(result["file_path"])
 
-    stored = Path(result["file_path"])
-    assert stored.parent == UPLOAD_DIR
+    assert result["filename"] == "evil.ttl" or result["filename"] == "passwd.ttl"
     assert ".." not in result["filename"]
 
 
-def test_unsafe_characters_are_replaced(cleanup):
+def test_unsafe_characters_are_replaced():
     """Spaces and punctuation are reduced to a safe single component."""
 
     result = save("my data (final).ttl", TURTLE)
-    cleanup.append(result["file_path"])
 
     assert result["filename"] == "my_data__final_.ttl"
     assert result["format"] == "turtle"
@@ -126,7 +134,7 @@ def test_empty_file_is_rejected():
 
 
 def test_oversized_file_is_rejected():
-    """The size limit is enforced before anything is written."""
+    """The size limit is enforced before anything is parsed."""
 
     with pytest.raises(UploadError, match="larger than"):
         save("dataset.ttl", b"x" * (MAX_UPLOAD_BYTES + 1))
@@ -138,3 +146,40 @@ def test_unusable_name_is_rejected(name):
 
     with pytest.raises(UploadError, match="usable name"):
         save(name, TURTLE)
+
+
+def test_unknown_extension_is_rejected():
+    """Without a format there is nothing to parse the file as."""
+
+    with pytest.raises(UploadError, match="format"):
+        save("dataset.bin", TURTLE)
+
+
+def test_unparseable_file_is_rejected_on_upload():
+    """A file that is not RDF is refused at once, not at the first run."""
+
+    with pytest.raises(UploadError, match="could not be read as turtle"):
+        save("dataset.ttl", b"this is not turtle <<<")
+
+
+def test_file_over_the_cache_limit_is_rejected(monkeypatch):
+    """A graph the cache could not keep would be lost at once."""
+
+    monkeypatch.setattr(graph_cache, "MAX_CACHED_TRIPLES", 0)
+
+    with pytest.raises(UploadError, match="more than this server can hold"):
+        save("dataset.ttl", TURTLE)
+
+
+# ------------------------------------------------------------------
+# AFTER THE GRAPH HAS LEFT MEMORY
+# ------------------------------------------------------------------
+
+def test_evicted_upload_asks_to_be_uploaded_again():
+    """Once evicted or lost to a restart, loading names the file."""
+
+    result = save("dataset.ttl", TURTLE)
+    graph_cache.invalidate(source_config(result["upload_id"]))
+
+    with pytest.raises(DataSourceLoadError, match="'dataset.ttl'.*upload the file again"):
+        _load(result)

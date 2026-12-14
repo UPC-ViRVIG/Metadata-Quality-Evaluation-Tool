@@ -1,27 +1,30 @@
 """
 datasource/upload_store.py
 --------------------------
-Storage for RDF files uploaded through the dashboard.
+Intake for RDF files uploaded through the dashboard.
 
-An uploaded file becomes an ordinary rdf_file source, so this module
-only has to put the bytes somewhere the backend can read them again and
-report back the path and serialisation format to use. The data source
-strategies and the factory are untouched: uploading is a way of
-obtaining a file, not a new kind of source.
+Nothing is written to disk. An upload is parsed straight into a graph,
+which is kept in the graph cache under a new random upload id; an
+upload source (datasource/sources/uploaded_file.py) finds it there by
+that id. The graph in the cache is therefore the only copy: once it is
+evicted to free memory, or the backend restarts, the source reports
+that the file has to be uploaded again.
 
-Stored names carry a short random prefix. Two uploads of the same file
-therefore land at different paths, which keeps the graph cache — keyed
-by source configuration rather than by modification time — from serving
-the previous contents after a file is re-uploaded.
+Every upload gets a new id, so uploading a changed file never serves
+the previous contents from the cache.
 """
 
+import logging
 import re
 import uuid
 from pathlib import Path
 
+from rdflib import Graph
 from rdflib.util import guess_format
 
-UPLOAD_DIR = Path(__file__).parent.parent / "uploads"
+import graph.graph_cache as _cache
+from graph.interning_store import InterningMemory
+
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 
 _UNSAFE_CHARS = re.compile(r"[^\w\-.]")
@@ -33,20 +36,41 @@ class UploadError(ValueError):
 
     The message is written to be shown to the user directly, because
     every case is something they can act on: an empty file, one that is
-    too large, or a name with nothing usable in it.
+    too large, one that is not readable RDF, or a name with nothing
+    usable in it.
     """
+
+
+def source_config(upload_id: str) -> dict:
+    """
+    Return the source configuration of an upload.
+
+    This is also the graph cache key, so the upload endpoint and the
+    upload source must both build it here.
+
+    Parameters
+    ----------
+    upload_id : str
+        Identifier returned when the file was uploaded.
+
+    Returns
+    -------
+    dict
+        Structure: {"type": "upload", "upload_id": str}
+    """
+    return {"type": "upload", "upload_id": upload_id}
 
 
 def save(filename: str, content: bytes) -> dict:
     """
-    Store an uploaded RDF file and describe how to load it.
+    Parse an uploaded RDF file into memory and describe how to use it.
 
     Parameters
     ----------
     filename : str
         Name reported by the browser. Only its final component is used,
-        and unsafe characters are replaced, so a path sent by a client
-        cannot decide where the file is written.
+        and unsafe characters are replaced; it serves to guess the
+        serialisation and to name the source.
     content : bytes
         Raw file contents.
 
@@ -56,21 +80,21 @@ def save(filename: str, content: bytes) -> dict:
         Structure:
 
             {
-                "file_path":  str,
-                "filename":   str,
-                "format":     str | None,
-                "size_bytes": int
+                "upload_id":    str,
+                "filename":     str,
+                "format":       str,
+                "size_bytes":   int,
+                "triple_count": int
             }
 
-        file_path is what belongs in a source configuration, and format
-        is the serialisation guessed from the extension, or None when
-        the extension is not recognised.
+        upload_id is what belongs in an upload source configuration.
 
     Raises
     ------
     UploadError
-        If the file is empty, exceeds the size limit, or has no usable
-        name.
+        If the file is empty, exceeds the size limit, has no usable
+        name or no recognised extension, cannot be parsed, or has more
+        triples than the graph cache may hold.
     """
     if not content:
         raise UploadError("The uploaded file is empty.")
@@ -81,16 +105,42 @@ def save(filename: str, content: bytes) -> dict:
         )
 
     safe_name = _safe_name(filename)
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    rdf_format = guess_format(safe_name)
+    if not rdf_format:
+        raise UploadError(
+            "Could not tell the RDF format from the file name. Use one of "
+            ".ttl, .rdf, .owl, .xml, .nt, .n3 or .jsonld."
+        )
 
-    stored_path = UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{safe_name}"
-    stored_path.write_bytes(content)
+    graph = Graph(store=InterningMemory())
+    rdflib_logger = logging.getLogger("rdflib")
+    previous_level = rdflib_logger.level
+    rdflib_logger.setLevel(logging.CRITICAL)
+    try:
+        graph.parse(data=content, format=rdf_format)
+    except Exception as exc:
+        raise UploadError(
+            f"The file could not be read as {rdf_format}: {str(exc)[:200]}"
+        ) from exc
+    finally:
+        rdflib_logger.setLevel(previous_level)
+
+    triple_count = len(graph)
+    if triple_count > _cache.MAX_CACHED_TRIPLES:
+        raise UploadError(
+            f"The file has {triple_count:,} triples, more than this server "
+            f"can hold ({_cache.MAX_CACHED_TRIPLES:,})."
+        )
+
+    upload_id = uuid.uuid4().hex
+    _cache.store(source_config(upload_id), graph)
 
     return {
-        "file_path":  str(stored_path),
-        "filename":   safe_name,
-        "format":     guess_format(safe_name),
-        "size_bytes": len(content),
+        "upload_id":    upload_id,
+        "filename":     safe_name,
+        "format":       rdf_format,
+        "size_bytes":   len(content),
+        "triple_count": triple_count,
     }
 
 

@@ -23,6 +23,7 @@ from datasource.datasource_exceptions import (
     DataSourceLoadError
 )
 import graph.graph_cache as _cache
+from graph.interning_store import InterningMemory
 
 class RDFFileSource(DataSource):
     """
@@ -74,7 +75,7 @@ class RDFFileSource(DataSource):
             return cached
 
         try:
-            graph = Graph()
+            graph = Graph(store=InterningMemory())
             rdflib_logger = logging.getLogger("rdflib")
             previous_level = rdflib_logger.level
             rdflib_logger.setLevel(logging.CRITICAL)

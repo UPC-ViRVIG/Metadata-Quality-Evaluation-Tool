@@ -50,9 +50,9 @@ ex:p2 a ex:Painting ; ex:title "C" .
 
 @pytest.fixture(autouse=True)
 def isolated_store(tmp_path, monkeypatch):
-    """Keep added profiles in a temporary folder for each test."""
+    """Start each test with no added profiles, and leave none behind."""
 
-    monkeypatch.setattr(profile_store, "UPLOAD_DIR", tmp_path / "profiles")
+    monkeypatch.setattr(profile_store, "_profiles", {})
 
 
 # ------------------------------------------------------------------
@@ -98,7 +98,8 @@ def test_rdf_xml_is_accepted_and_kept_as_turtle():
 
     profile_id = register_profile("model.rdf", xml)
 
-    assert all_profiles()[profile_id]["file"].suffix == ".ttl"
+    turtle = all_profiles()[profile_id]["turtle"]
+    assert len(Graph().parse(data=turtle, format="turtle")) == len(source)
 
 
 def test_same_file_added_twice_keeps_one_profile():

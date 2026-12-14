@@ -11,6 +11,7 @@ adding a strategy class and one case here — no other component changes.
 from datasource.datasource_exceptions import UnsupportedDataSourceException
 from datasource.sources.rdf_file import RDFFileSource
 from datasource.sources.sparql_endpoint import SPARQLEndpointSource
+from datasource.sources.uploaded_file import UploadedFileSource
 
 class DataSourceFactory:
     """
@@ -30,6 +31,11 @@ class DataSourceFactory:
                 return RDFFileSource(
                 file_path=source_config.get("file_path"),
                 rdf_format=source_config.get("format")
+            )
+            case "upload":
+                return UploadedFileSource(
+                upload_id=source_config.get("upload_id"),
+                filename=source_config.get("filename")
             )
             case "sparql_endpoint":
                 return SPARQLEndpointSource(

@@ -43,10 +43,10 @@ def isolated_store(tmp_path, monkeypatch):
     """
     Keep profiles users added out of these tests.
 
-    A test that adds a profile would otherwise leave it in
-    backend/uploads, where the dashboard and later runs would find it.
+    A test that adds a profile would otherwise leave it in the process's
+    profile store, where later tests would find it.
     """
-    monkeypatch.setattr(profile_store, "UPLOAD_DIR", tmp_path / "profiles")
+    monkeypatch.setattr(profile_store, "_profiles", {})
 
 
 def _graph(path: Path) -> Graph:

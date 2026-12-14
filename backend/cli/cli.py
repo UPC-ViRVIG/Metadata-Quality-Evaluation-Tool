@@ -93,7 +93,7 @@ datasets:
 
 # ── Profiles (optional) ───────────────────────────────────────────────────
 # Your own SHACL files, by the id metric_options refers to them with.
-# They are kept, so the dashboard can use them too.
+# They are kept in memory for this run only.
 # profiles:
 #   my_model: shapes/my_model.ttl
 
@@ -408,7 +408,6 @@ def inspect(config: dict) -> None:
         If a dataset cannot be loaded from its source.
     """
     from datasource.datasource_factory import DataSourceFactory
-    from graph.graph_cache import get_or_load
     from graph.ontology_extractor import extract
 
     for ds in config["datasets"]:
@@ -421,11 +420,7 @@ def inspect(config: dict) -> None:
         source_config = _build_source_config(ds["source_config"])
 
         try:
-            def _load(sc=source_config):
-                datasource = DataSourceFactory.create(sc)
-                return datasource.load()
-
-            graph = get_or_load(source_config, _load)
+            graph = DataSourceFactory.create(source_config).load()
         except Exception as e:
             print(f"  ERROR: Could not load dataset — {e}\n", file=sys.stderr)
             continue
