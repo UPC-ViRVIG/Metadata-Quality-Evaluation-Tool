@@ -17,7 +17,7 @@ the previous contents from the cache.
 import logging
 import re
 import uuid
-from pathlib import Path
+from pathlib import PureWindowsPath
 
 from rdflib import Graph
 from rdflib.util import guess_format
@@ -163,7 +163,8 @@ def _safe_name(filename: str) -> str:
     UploadError
         If nothing usable remains.
     """
-    base = Path(str(filename or "")).name
+    # Windows rules split on both / and \, whatever system the server runs on.
+    base = PureWindowsPath(str(filename or "")).name
     safe = _UNSAFE_CHARS.sub("_", base).strip("._")
     if not safe:
         raise UploadError("The uploaded file has no usable name.")
