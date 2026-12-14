@@ -53,9 +53,9 @@ PROXIES = """
 
 @pytest.fixture(autouse=True)
 def isolated_store(tmp_path, monkeypatch):
-    """Keep added profiles in a temporary folder for each test."""
+    """Start each test with no added profiles, and leave none behind."""
 
-    monkeypatch.setattr(profile_store, "UPLOAD_DIR", tmp_path / "profiles")
+    monkeypatch.setattr(profile_store, "_profiles", {})
 
 
 def _check(data_ttl: str, profile: str | None) -> list[dict]:

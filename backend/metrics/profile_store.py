@@ -14,15 +14,13 @@ SHACL rules are refused, because they add triples before checking and a
 score would no longer describe the data as delivered. Custom constraint
 components are refused, because the score could not count them.
 
-Accepted files are re-serialised as Turtle under backend/uploads/profiles
-(gitignored), with a small JSON record beside each one, so they survive
-a restart and the dashboard and the CLI see the same set. When a source
-is left on Auto, an added profile that targets records in its data is
-preferred over the built-in ones.
+Accepted files are re-serialised as Turtle and kept in memory only,
+for as long as the process runs: nothing is written to disk, so added
+profiles disappear when the backend restarts, and the CLI adds the
+profiles its config lists each time it runs.
 """
 
 import hashlib
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,7 +36,6 @@ from metrics.shacl_shapes import (
     shapes_with_targets,
 )
 
-UPLOAD_DIR = Path(__file__).parent.parent / "uploads" / "profiles"
 MAX_PROFILE_BYTES = 5 * 1024 * 1024
 
 _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -54,6 +51,10 @@ _REFUSED_FEATURES = {
 }
 
 
+# Added profiles: id -> entry, as uploaded_profiles() returns them.
+_profiles: dict[str, dict] = {}
+
+
 class ProfileError(ValueError):
     """
     Raised when a profile cannot be added or removed.
@@ -67,40 +68,18 @@ class ProfileError(ValueError):
 
 def uploaded_profiles() -> dict[str, dict]:
     """
-    List the profiles users have added, read from disk.
-
-    Read on every call, so a profile added by the CLI is visible to a
-    running backend without a restart.
+    List the profiles users have added while this process runs.
 
     Returns
     -------
     dict[str, dict]
-        Profile ids mapped to {name, file, namespaces, uploaded,
-        filename, sha256, uploaded_at}. Namespaces are always empty:
-        Auto matches added profiles by the records they target instead.
+        Profile ids mapped to {name, turtle, namespaces, uploaded,
+        filename, sha256, uploaded_at}, sorted by id. turtle holds the
+        shapes, re-serialised as Turtle bytes, in place of the file a
+        built-in profile has. Namespaces are always empty: Auto matches
+        added profiles by the records they target instead.
     """
-    if not UPLOAD_DIR.exists():
-        return {}
-
-    profiles = {}
-    for record_path in sorted(UPLOAD_DIR.glob("*.json")):
-        try:
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        shapes_path = record_path.with_suffix(".ttl")
-        if not shapes_path.exists():
-            continue
-        profiles[record_path.stem] = {
-            "name":        record.get("name") or record_path.stem,
-            "file":        shapes_path,
-            "namespaces":  [],
-            "uploaded":    True,
-            "filename":    record.get("filename"),
-            "sha256":      record.get("sha256"),
-            "uploaded_at": record.get("uploaded_at"),
-        }
-    return profiles
+    return {pid: dict(_profiles[pid]) for pid in sorted(_profiles)}
 
 
 def register_profile(
@@ -178,17 +157,17 @@ def register_profile(
             f"'{profile_id}' is already used by a built-in profile."
         )
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    shapes_graph.serialize(destination=str(UPLOAD_DIR / f"{profile_id}.ttl"),
-                           format="turtle")
-    (UPLOAD_DIR / f"{profile_id}.json").write_text(json.dumps({
+    _profiles[profile_id] = {
         "name":        display_name,
+        "turtle":      shapes_graph.serialize(format="turtle", encoding="utf-8"),
+        "namespaces":  [],
+        "uploaded":    True,
         "filename":    Path(filename or "").name or None,
         "sha256":      digest,
         "uploaded_at": datetime.now(timezone.utc)
                                .replace(microsecond=0).isoformat()
                                .replace("+00:00", "Z"),
-    }, indent=2), encoding="utf-8")
+    }
 
     return profile_id
 
@@ -207,10 +186,9 @@ def remove_profile(profile_id: str) -> None:
     ProfileError
         If no added profile has that identifier.
     """
-    if profile_id not in uploaded_profiles():
+    if profile_id not in _profiles:
         raise ProfileError(f"There is no added profile '{profile_id}'.")
-    for suffix in (".ttl", ".json"):
-        (UPLOAD_DIR / f"{profile_id}{suffix}").unlink(missing_ok=True)
+    del _profiles[profile_id]
 
 
 def check_shapes(shapes_graph: Graph) -> None:

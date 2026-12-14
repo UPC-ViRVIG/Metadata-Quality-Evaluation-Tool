@@ -263,9 +263,9 @@ def describe_profiles() -> list[dict]:
     profiles = []
     for profile_id, profile in all_profiles().items():
         try:
-            shapes_graph = load_shapes(profile["file"])
+            shapes_graph = load_shapes(profile_shapes(profile))
         except (ShapeProfileNotFoundError, MetricConfigurationError):
-            # An added file damaged on disk must not hide every other
+            # An added profile that fails to parse must not hide every other
             # profile. Built-in files are part of the tool and still fail.
             if profile.get("uploaded"):
                 continue
@@ -401,14 +401,33 @@ def describe_profiles() -> list[dict]:
     return profiles
 
 
-def load_shapes(shapes_path: Path) -> Graph:
+def profile_shapes(profile: dict) -> Path | bytes:
+    """
+    Returns where a profile's shapes are: the file of a built-in profile,
+    or the Turtle bytes of an added one, which is kept in memory only.
+
+    Parameters
+    ----------
+    profile
+        An entry of all_profiles()
+
+    Returns
+    -------
+    Path | bytes
+        What load_shapes accepts
+    """
+    return profile.get("turtle") or profile["file"]
+
+
+def load_shapes(shapes_path: Path | bytes) -> Graph:
     """
     Parses a SHACL shapes file into an rdflib Graph.
 
     Parameters
     ----------
     shapes_path
-        Path to the SHACL shapes file (ttl format)
+        Path to the SHACL shapes file (ttl format), or the Turtle bytes
+        of an added profile
 
     Returns
     -------
@@ -422,6 +441,14 @@ def load_shapes(shapes_path: Path) -> Graph:
     MetricConfigurationError
         If the shapes file exists but cannot be parsed.
     """
+    if isinstance(shapes_path, bytes):
+        try:
+            return Graph().parse(data=shapes_path, format="turtle")
+        except Exception as e:
+            raise MetricConfigurationError(
+                f"Failed to parse an added shape profile: {e}"
+            ) from e
+
     if not shapes_path.exists():
         raise ShapeProfileNotFoundError(
             f"Shape profile not found: {shapes_path.name}. "
@@ -644,7 +671,7 @@ class StructuralCompletenessMetric(MetricPlugin):
             profile_source = "detected"
         else:
             profile_name = choice
-            shapes_path  = profiles[choice]["file"]
+            shapes_path  = profile_shapes(profiles[choice])
             profile_source = "selected"
 
         low_confidence = (profile_name == FALLBACK_PROFILE)
@@ -712,7 +739,8 @@ class StructuralCompletenessMetric(MetricPlugin):
             "profile":                    profile_name,
             "profile_name":               profiles[profile_name]["name"],
             "profile_sha256":             hashlib.sha256(
-                Path(shapes_path).read_bytes()
+                shapes_path if isinstance(shapes_path, bytes)
+                else Path(shapes_path).read_bytes()
             ).hexdigest(),
             "profile_source":             profile_source,
             "low_confidence":             low_confidence,
@@ -803,7 +831,7 @@ class StructuralCompletenessMetric(MetricPlugin):
             detected, _ = detect_profile(graph)
             if auto:
                 choice = detected
-            shapes_graph = load_shapes(profiles[choice]["file"])
+            shapes_graph = load_shapes(profile_shapes(profiles[choice]))
         except (ProfileDetectionError, ShapeProfileNotFoundError,
                 MetricConfigurationError):
             return []   # evaluate reports these as failures

@@ -277,22 +277,24 @@ class FileUploadResponse(BaseModel):
 
     Attributes
     ----------
-    file_path : str
-        Where the backend stored the file. Belongs in the file_path of
-        an rdf_file source configuration.
+    upload_id : str
+        Identifier of the graph held in memory. Belongs in the
+        upload_id of an upload source configuration.
     filename : str
-        The stored name, after unsafe characters were replaced.
-    format : str | None
-        Serialisation guessed from the extension, or None when the
-        extension is not recognised.
+        The file's name, after unsafe characters were replaced.
+    format : str
+        Serialisation guessed from the extension and used to parse it.
     size_bytes : int
-        Size of the stored file.
+        Size of the uploaded file.
+    triple_count : int
+        Number of triples parsed from it.
     """
 
-    file_path:  str
-    filename:   str
-    format:     Optional[str] = None
-    size_bytes: int
+    upload_id:    str
+    filename:     str
+    format:       str
+    size_bytes:   int
+    triple_count: int
 
 
 class RunWarningResponse(BaseModel):

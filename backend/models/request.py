@@ -20,11 +20,15 @@ class SourceConfig(BaseModel):
     Attributes
     ----------
     type : str
-        Data source type: rdf_file or sparql_endpoint.
+        Data source type: rdf_file, upload or sparql_endpoint.
     file_path : str | None
         Path to a local RDF file (rdf_file sources only).
     format : str | None
         RDF serialisation format, e.g. 'turtle', 'xml', 'n3'.
+    upload_id : str | None
+        Identifier returned by POST /sources/upload (upload sources only).
+    filename : str | None
+        Name of the uploaded file (upload sources only).
     endpoint_url : str | None
         SPARQL endpoint URL (sparql_endpoint sources only).
     query : str | None
@@ -34,6 +38,8 @@ class SourceConfig(BaseModel):
     type: str
     file_path: Optional[str] = None
     format: Optional[str] = None
+    upload_id: Optional[str] = None
+    filename: Optional[str] = None
     endpoint_url: Optional[str] = None
     query: Optional[str] = None
 
