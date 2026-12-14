@@ -7,9 +7,14 @@ APIError, so callbacks only need to handle one exception type regardless
 of what went wrong on the network or server side.
 """
 
+import os
+
 import requests
 
-BACKEND_URL = "http://127.0.0.1:8000"
+# Where the backend listens. Set BACKEND_URL when the backend is not on
+# this machine (in a deployment, the backend Service's internal address);
+# the default keeps local development working unchanged.
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 class APIError(Exception):
