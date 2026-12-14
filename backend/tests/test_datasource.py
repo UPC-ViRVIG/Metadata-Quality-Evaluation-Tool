@@ -111,7 +111,7 @@ def test_rdf_file_missing_path():
 
 
 def test_rdf_file_nonexistent_file():
-    """Non-existent file should raise configuration error."""
+    """Non-existent file should raise a load error when it is loaded."""
 
     source_config = {
         "type": "rdf_file",
@@ -119,8 +119,9 @@ def test_rdf_file_nonexistent_file():
         "format": "turtle",
     }
 
-    with pytest.raises(InvalidDataSourceConfiguration):
-        DataSourceFactory.create(source_config)
+    source = DataSourceFactory.create(source_config)
+    with pytest.raises(DataSourceLoadError):
+        source.load()
 
 def test_sparql_endpoint_missing_endpoint():
     """Not including an endpoint should draise an InvalidDataSourceConfiguration error"""

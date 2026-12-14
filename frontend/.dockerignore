@@ -1,0 +1,7 @@
+# Kept out of the image: local environments and caches.
+venv/
+__pycache__/
+*.pyc
+.env
+Dockerfile
+.dockerignore
