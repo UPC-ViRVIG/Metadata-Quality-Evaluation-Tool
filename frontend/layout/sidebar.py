@@ -192,7 +192,7 @@ def build_source_item(source: dict) -> html.Div:
     config_type = source["source_config"]["type"]
 
     type_badge = dbc.Badge(
-        "File" if config_type == "rdf_file" else "SPARQL",
+        "SPARQL" if config_type == "sparql_endpoint" else "File",
         color="secondary",
         className="ms-1",
         style={"fontSize": "0.65rem"},
@@ -509,6 +509,9 @@ def build_add_source_modal() -> dbc.Modal:
             # Hidden store: source id when editing, None when adding
             dcc.Store(id="modal-edit-id", data=None),
 
+            # Hidden store: the uploaded file's source config, or None
+            dcc.Store(id="modal-upload", data=None),
+
             dbc.Label("Label", html_for="input-source-label"),
             dbc.Input(
                 id="input-source-label",
@@ -553,10 +556,18 @@ def build_add_source_modal() -> dbc.Modal:
                             "fontSize":        "0.8rem",
                         },
                     ),
-                    html.Div(
-                        id="upload-source-feedback",
-                        className="text-muted mt-1",
-                        style={"fontSize": "0.78rem"},
+                    # The backend parses the file before answering, which
+                    # takes seconds for a large one; the spinner shows it
+                    # is working.
+                    dcc.Loading(
+                        id="loading-upload-source",
+                        type="circle",
+                        color="#5B6EF5",
+                        children=html.Div(
+                            id="upload-source-feedback",
+                            className="text-muted mt-1",
+                            style={"fontSize": "0.78rem", "minHeight": "1.2rem"},
+                        ),
                     ),
                     dbc.Label("or enter a path on the server",
                               html_for="input-file-path",

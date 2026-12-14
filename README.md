@@ -21,6 +21,7 @@ Built as part of the **ECHOES** European cultural heritage initiative, and as th
 - [Project Structure](#project-structure)
 - [Extending the Tool](#extending-the-tool)
 - [Testing](#testing)
+- [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -130,7 +131,7 @@ Design points worth knowing:
 - **Scope filtering happens once, at engine level** — never inside individual metrics.
 - **Data sources use Strategy + Factory.** `RDFFileSource` and `SPARQLEndpointSource` both implement a single `load()` interface returning an `rdflib.Graph`. New source types are new strategy classes, not new branches.
 - **Metrics are plugins.** Each implements `evaluate(context) -> MetricResult`. Adding a metric means a plugin class, a registry entry, and a config entry — nothing else changes.
-- **The graph cache is a thread-safe singleton** keyed by a SHA-256 hash of the canonical source configuration (not by dataset id or label), so two differently-named sources pointing at the same data share one parsed graph. Scope-filtered subgraphs are deliberately *not* cached: filtering is cheap in-memory work, while the expensive parsing is already cached at the full-graph level.
+- **The graph cache is a thread-safe singleton** keyed by a SHA-256 hash of the canonical source configuration (not by dataset id or label), so two differently-named sources pointing at the same data share one parsed graph. Its size is bounded by a total number of triples, set with the `GRAPH_CACHE_MAX_TRIPLES` environment variable (default 5,000,000); when a new graph would exceed it, the least recently used graphs are evicted, and a graph larger than the whole limit is evaluated but not cached. Scope-filtered subgraphs are deliberately *not* cached: filtering is cheap in-memory work, while the expensive parsing is already cached at the full-graph level.
 - **Recoverable metric failures return an error result rather than raising**, so a single broken metric never discards the results of the others.
 
 ---
@@ -238,7 +239,7 @@ Classes that hold exactly the same resources appear as one entry, with the other
 
 A metric with options shows a gear (⚙) next to it. Options are chosen per data source: the gear opens a window with one row per source. Structural Completeness uses this to choose its SHACL profile. *Auto* detects the profile from the data, as before, or you can pick one explicitly. The same window explains what each profile checks, and the Structural Completeness detail view names the profile each dataset was scored against, whether it was detected or selected, with a *View* link to its definition. When a selected profile differs from what detection would pick, the result says so. When datasets in a comparison were checked against different profiles, a note says their scores are not directly comparable.
 
-You can also add your own SHACL file in the same window: drag it onto *Add your own SHACL profile*. It is checked first — it must declare at least one shape with a target (`sh:targetClass`, `sh:targetNode`, `sh:targetSubjectsOf`, `sh:targetObjectsOf` or a SPARQL target) and at least one constraint — and then becomes a choice for every source. SPARQL constraints (`sh:sparql`) and SPARQL targets are accepted when their queries only read the data being evaluated: a query using `SERVICE` or `FROM` is refused, since these queries run on the server. SHACL rules and custom constraint components are refused. A refusal names the shapes concerned. Note that a very slow query also slows the evaluation; there is no time limit. Added profiles are kept across restarts and can be removed from the preview. Adding a profile selects it for every source listed in the window; each source's dropdown can change that. An added profile is used only where it is chosen: *Auto* always detects among the built-in profiles (EDM or core), so a profile added once does not decide later runs.
+You can also add your own SHACL file in the same window: drag it onto *Add your own SHACL profile*. It is checked first — it must declare at least one shape with a target (`sh:targetClass`, `sh:targetNode`, `sh:targetSubjectsOf`, `sh:targetObjectsOf` or a SPARQL target) and at least one constraint — and then becomes a choice for every source. SPARQL constraints (`sh:sparql`) and SPARQL targets are accepted when their queries only read the data being evaluated: a query using `SERVICE` or `FROM` is refused, since these queries run on the server. SHACL rules and custom constraint components are refused. A refusal names the shapes concerned. Note that a very slow query also slows the evaluation; there is no time limit. Added profiles are kept in memory only, never on disk: they last until the backend restarts, and can be removed from the preview before then. Adding a profile selects it for every source listed in the window; each source's dropdown can change that. An added profile is used only where it is chosen: *Auto* always detects among the built-in profiles (EDM or core), so a profile added once does not decide later runs.
 
 A profile you choose is never replaced. Before each run, the dashboard checks every chosen profile against its source's data. If it targets no resources, leaves typed resources unchecked, or is a built-in profile that differs from what *Auto* would pick, a window lists those facts, with how many resources the profile covers, and asks: *Yes, evaluate* runs with your choice, *Choose another profile* opens the options. The profile *Auto* picks is checked too: if it leaves typed resources unchecked, the same window says how many, and *Auto*'s pick stays unless you change it. A confirmed profile that targets nothing is reported as **Not applicable**, with no score. When a profile covers only part of the data, the result says so on the metric card ("Checked N resources; M of the T typed resources are not covered"), and the summary table lists both counts. The CLI prints the same warnings and continues.
 
@@ -296,7 +297,7 @@ Archives written by the CLI can be imported the same way, and result files from 
 - `format` is optional — RDFLib attempts auto-detection from the file extension when it is omitted.
 - Supported formats include `turtle`, `xml`, `n3`, `nt`, and `json-ld`.
 - Relative paths resolve against the process working directory, i.e. `backend/` when the server or the CLI is started from there.
-- A file uploaded through the dashboard becomes an ordinary `rdf_file` source: the backend stores it under `backend/uploads/` (gitignored) and returns the path to put here. Stored names carry a short random prefix, so re-uploading the same file is never served from the previous file's cache entry. Nothing removes old uploads — clear the directory when it grows.
+- A file uploaded through the dashboard is never written to disk: the backend parses it into memory and keeps the graph in the graph cache, and the source becomes an `upload` source that finds it by its `upload_id`. The cached graph is the only copy, so once it is evicted to free memory, or the backend restarts, the source reports that the file has to be uploaded again. Every upload gets a new id, so re-uploading a changed file is never served from the previous cache entry.
 
 ### SPARQL endpoint
 
@@ -395,7 +396,7 @@ Notes:
 - Result files from earlier CLI versions (a bare JSON list with no envelope) still import as the legacy format, so the samples in `cli/results/` remain usable.
 - A metric ID that is unknown to the configuration or registry is skipped with a warning rather than aborting the run.
 - Each dataset can set `metric_options`, mirroring the API, e.g. `structural_completeness: {profile: edm}`. An invalid option stops the run with an error. `--list-metrics` shows each metric's options and choices.
-- A top-level `profiles:` section adds your own SHACL files under the id you give them, e.g. `profiles: {my_model: shapes/my_model.ttl}`, so `metric_options` can choose `profile: my_model`. They are checked as in the dashboard and kept, so the dashboard can use them too.
+- A top-level `profiles:` section adds your own SHACL files under the id you give them, e.g. `profiles: {my_model: shapes/my_model.ttl}`, so `metric_options` can choose `profile: my_model`. They are checked as in the dashboard and kept in memory for that run only.
 
 Ready-made configs are in [`backend/cli/configs/`](backend/cli/configs/), with sample outputs in [`backend/cli/results/`](backend/cli/results/).
 
@@ -553,14 +554,15 @@ Content-Type: application/octet-stream
 
 ```json
 {
-  "file_path": "…/backend/uploads/2f38ab23_my_dataset.ttl",
+  "upload_id": "c97b11ac5f5d46c88574f79820a81af1",
   "filename": "my_dataset.ttl",
   "format": "turtle",
-  "size_bytes": 3419
+  "size_bytes": 3419,
+  "triple_count": 52
 }
 ```
 
-`file_path` is what belongs in an `rdf_file` source configuration, and `format` is guessed from the extension (`null` when it is not recognised). Only the final component of the supplied name is used and unsafe characters are replaced, so a client cannot decide where the file is written. The limit is 200 MB.
+The file is parsed on arrival and kept in memory only; nothing is written to disk. Use it as a source with `{"type": "upload", "upload_id": "…", "filename": "my_dataset.ttl"}`. The format is guessed from the extension and the file is parsed as it, so a file that is not readable RDF is refused here rather than at the first run. Only the final component of the supplied name is used and unsafe characters are replaced. The limit is 200 MB, and the file may have no more triples than the graph cache holds (`GRAPH_CACHE_MAX_TRIPLES`).
 
 ### Status codes
 
@@ -571,7 +573,7 @@ Content-Type: application/octet-stream
 | `500` | A configured metric ID has no registered plugin — a configuration inconsistency, not user error. |
 | `404` | *(export only)* No export data exists for the requested combination; run `/evaluate` first. |
 | `400` | *(results import/export only)* The payload is not a readable archive, carries no datasets, or declares a schema version this tool does not support. |
-| `400` | *(upload only)* The file is empty or its name has nothing usable in it. |
+| `400` | *(upload only)* The file is empty, its name has nothing usable in it or no recognised extension, it cannot be parsed, or it has more triples than the graph cache holds. |
 | `413` | *(upload only)* The file exceeds the 200 MB upload limit. |
 
 ### Export categories
@@ -606,7 +608,7 @@ backend/
         datasource_interface.py   the load() strategy interface
         datasource_factory.py     source-type dispatch
         sources/                  RDFFileSource, SPARQLEndpointSource
-        upload_store.py           storage for files uploaded from the dashboard
+        upload_store.py           in-memory intake for files uploaded from the dashboard
     engine/
         evaluation_engine.py      pipeline orchestration
     export/                  Export and archive serialisation infrastructure
@@ -719,7 +721,7 @@ No engine or API change is required.
 
 ## Testing
 
-Unit tests live in `backend/tests/`, with RDF fixtures under `backend/tests/resources/` and per-metric evaluation fixtures under `backend/tests/evaluation/`. Three suites exist: the data source layer; the results archive round trip (`test_result_archive.py`), which also checks every result file shipped in `backend/cli/results/` still imports; and the upload store (`test_upload_store.py`), which covers format guessing and the handling of client-supplied file names.
+Unit tests live in `backend/tests/`, with RDF fixtures under `backend/tests/resources/` and per-metric evaluation fixtures under `backend/tests/evaluation/`. Three suites exist: the data source layer; the results archive round trip (`test_result_archive.py`), which also checks every result file shipped in `backend/cli/results/` still imports; and the upload store (`test_upload_store.py`), which covers parsing uploads into memory (nothing on disk), format guessing, the handling of client-supplied file names, and the message once an upload has left memory.
 
 From `backend/`, with the virtual environment active:
 
@@ -728,6 +730,25 @@ python -m pytest
 ```
 
 The evaluation fixtures are small, hand-written Turtle files, each isolating one condition — perfect coverage, invalid BCP 47 tags, multi-typed records, unknown classes, and so on — so that metric behaviour can be checked against a known expected outcome.
+
+---
+
+## Deployment
+
+Each application has its own container image, built from `backend/Dockerfile` and `frontend/Dockerfile`. The GitHub Actions workflow `.github/workflows/build.yml` runs the tests and builds both images on every pull request; a push to `master` publishes them tagged `master` and `sha-<commit>`, and a version tag `v1.2.3` publishes `1.2.3` and `1.2`. Images go to `ghcr.io/upc-virvig/metadata-quality-evaluation-tool-backend` and `…-frontend` (set by `IMAGE_PREFIX` in the workflow).
+
+| Image | Port | Environment variables |
+| --- | --- | --- |
+| backend | 8000 | `GRAPH_CACHE_MAX_TRIPLES` (default 5,000,000) |
+| frontend | 8050 | `BACKEND_URL` (required, e.g. `http://mqe-backend:8000`), `PORT`, `GUNICORN_WORKERS` (2), `GUNICORN_THREADS` (4), `GUNICORN_TIMEOUT` (3600 s) |
+
+What a deployment must respect:
+
+- **The backend runs as exactly one replica.** The graph and export caches live in its memory, so a second replica would not see the first one's caches; use a `Recreate` rollout so two never run at once. The frontend keeps its state in the browser and can run several replicas.
+- **Evaluations take a long time.** Any proxy or route in front of the frontend needs a timeout of about an hour (on OpenShift, `haproxy.router.openshift.io/timeout: 3600s`), and must accept request bodies of 200 MB for uploads.
+- **The backend needs outbound HTTP/HTTPS to any host:** Connectivity requests every URI in a dataset, and SPARQL sources query remote endpoints.
+- **Nothing is written to disk**, so no volume is needed. Uploads and added profiles are held in memory and lost when the backend restarts.
+- **Only the frontend should be reachable from outside.** The backend has no authentication.
 
 ---
 

@@ -491,11 +491,12 @@ def _build_export_payload(datasets: list[dict], sources: list[dict]) -> dict:
 
 def upload_source_file(filename: str, content: bytes) -> dict:
     """
-    POST /sources/upload — stores an RDF file on the backend.
+    POST /sources/upload — parses an RDF file into the backend's memory.
 
     The file is sent to the backend rather than written to disk here, so
     that the side which reads data files is also the side that owns
-    them, and the two applications need not share a filesystem.
+    them, and the two applications need not share a filesystem. The
+    backend keeps it in memory only, never on disk.
 
     Parameters
     ----------
@@ -507,8 +508,9 @@ def upload_source_file(filename: str, content: bytes) -> dict:
     Returns
     -------
     dict
-        Structure: {file_path, filename, format, size_bytes}. file_path
-        is what belongs in the source configuration.
+        Structure: {upload_id, filename, format, size_bytes,
+        triple_count}. upload_id is what belongs in an upload source
+        configuration.
 
     Raises
     ------

@@ -1,0 +1,11 @@
+# Kept out of the image: local environments, secrets, test material.
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+uploads/
+tests/
+scripts/
+Dockerfile
+.dockerignore
