@@ -191,13 +191,16 @@ clientside_callback(
     Output("modal-metric-options",  "is_open",  allow_duplicate=True),
     Output("metric-options-active", "data",     allow_duplicate=True),
     Input({"type": "btn-run-warning-action", "index": ALL}, "n_clicks"),
+    State("store-metric-options", "data"),
     prevent_initial_call=True,
 )
-def change_choice_from_warning(n_clicks_list):
+def change_choice_from_warning(n_clicks_list, metric_options):
     """
     Leave the confirmation window for the options of the metric concerned.
 
-    Nothing runs: the user changes the choice there and runs again.
+    Nothing runs: the user changes the choice there and runs again. A
+    metric with no options only closes the window, so the user can
+    change the metric selection in the sidebar.
 
     Returns
     -------
@@ -213,7 +216,10 @@ def change_choice_from_warning(n_clicks_list):
     """
     if not ctx.triggered[0]["value"]:
         return no_update, no_update, no_update
-    return False, True, ctx.triggered_id["index"]
+    metric_id = ctx.triggered_id["index"]
+    if not (metric_options or {}).get(metric_id):
+        return False, no_update, no_update
+    return False, True, metric_id
 
 
 @callback(
