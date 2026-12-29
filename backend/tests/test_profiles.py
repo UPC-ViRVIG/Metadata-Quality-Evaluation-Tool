@@ -18,18 +18,18 @@ import pytest
 from fastapi.testclient import TestClient
 from rdflib import Graph
 
-import main
-from export import export_cache
-from export.result_archive import build_archive, parse_archive
-from metrics import profile_store
-from metrics.metric_registry import resolve_metric_options
-from metrics.metrics_exceptions import MetricConfigurationError
-from metrics.plugins.structural_completeness import (
+from echoes_mqe import main
+from echoes_mqe.export import export_cache
+from echoes_mqe.export.result_archive import build_archive, parse_archive
+from echoes_mqe.metrics import profile_store
+from echoes_mqe.metrics.metric_registry import resolve_metric_options
+from echoes_mqe.metrics.metrics_exceptions import MetricConfigurationError
+from echoes_mqe.metrics.plugins.structural_completeness import (
     StructuralCompletenessMetric,
     describe_profiles,
     detect_profile,
 )
-from models.dataset_context import DatasetContext
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 FIXTURES = Path(__file__).parent / "evaluation" / "structural_completeness"

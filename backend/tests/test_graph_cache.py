@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from rdflib import BNode, Graph, URIRef
 
-import graph.graph_cache as graph_cache
-from graph.interning_store import InterningMemory
+import echoes_mqe.graph.graph_cache as graph_cache
+from echoes_mqe.graph.interning_store import InterningMemory
 
 
 TEST_RESOURCES = Path(__file__).parent / "resources"
@@ -95,7 +95,7 @@ def test_graph_larger_than_limit_is_returned_but_not_cached():
 
 def test_interning_store_keeps_contents_and_shares_terms():
     """Same triples as an ordinary graph, one object per distinct term."""
-    path = TEST_RESOURCES / "valid.ttl"
+    path = TEST_RESOURCES / "sample.ttl"
     plain = Graph()
     plain.parse(path)
     interned = Graph(store=InterningMemory())

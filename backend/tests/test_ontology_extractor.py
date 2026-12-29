@@ -16,10 +16,10 @@ from pathlib import Path
 
 from rdflib import Graph
 
-from graph.ontology_extractor import extract, group_equivalent_classes
-from graph.scope_filter import apply
-from metrics.plugins.property_coverage import PropertyCoverageMetric
-from models.dataset_context import DatasetContext
+from echoes_mqe.graph.ontology_extractor import extract, group_equivalent_classes
+from echoes_mqe.graph.scope_filter import apply
+from echoes_mqe.metrics.plugins.property_coverage import PropertyCoverageMetric
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 FIXTURE = (

@@ -13,14 +13,14 @@ nothing to measure.
 
 from rdflib import Graph
 
-from metrics.plugins.licensing_rights import LicensingRightsMetric
-from metrics.plugins.multilingual_labeling_coverage import (
+from echoes_mqe.metrics.plugins.licensing_rights import LicensingRightsMetric
+from echoes_mqe.metrics.plugins.multilingual_labeling_coverage import (
     SCORING_VERSION as MLC_VERSION,
     MultilingualLabelingCoverageMetric,
 )
-from metrics.plugins.structural_completeness import compute_class_statistics
-from metrics.shacl_shapes import record_constraints
-from models.dataset_context import DatasetContext
+from echoes_mqe.metrics.plugins.structural_completeness import compute_class_statistics
+from echoes_mqe.metrics.shacl_shapes import record_constraints
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 OBJECT_WITH_TITLE_NODES = """

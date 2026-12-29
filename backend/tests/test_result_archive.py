@@ -18,8 +18,8 @@ import pytest
 from datetime import datetime
 from pathlib import Path
 
-from export import export_cache
-from export.result_archive import (
+from echoes_mqe.export import export_cache
+from echoes_mqe.export.result_archive import (
     SCHEMA_VERSION,
     ResultArchiveError,
     build_archive,
@@ -28,7 +28,7 @@ from export.result_archive import (
 )
 
 
-CLI_RESULTS = Path(__file__).parent.parent / "cli" / "results"
+CLI_RESULTS = Path(__file__).parent.parent / "examples" / "results"
 
 URI_ROWS = [
     {"dataset_label": "Sample", "subject": "urn:a", "property": "urn:p",

@@ -32,9 +32,13 @@ jobs:
         with:
           python-version: "3.14"
 
+      # The backend as the image installs it: pinned dependencies, then
+      # the package itself.
       - name: Install dependencies
         run: |
           pip install -r backend/requirements.txt pytest
+          pip install --no-deps ./backend
+          pip check
           pip install -r frontend/requirements.txt
 
       - name: Backend tests
@@ -47,8 +51,55 @@ jobs:
         working-directory: frontend
         run: python -c "import app"
 
+  # The CLI package as a user gets it: built as a wheel and installed
+  # with the newest dependencies its version ranges allow, on every
+  # supported Python version, and on Windows.
+  package:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python-version: "3.14"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build and install the wheel
+        run: |
+          pip wheel --no-deps ./backend -w dist
+          pip install "$(ls dist/*.whl)[server]" pytest
+
+      # From the backend folder the tests still import the installed
+      # package, since the code lives under src/.
+      - name: Tests against the installed package
+        working-directory: backend
+        run: python -m pytest tests -q
+
+      # Run from another folder, so relative paths in the config must
+      # resolve against the config file's own folder. The committed
+      # sample result is removed first, so only a new one passes.
+      - name: Commands
+        working-directory: ${{ runner.temp }}
+        run: |
+          mqe --version
+          mqe --list-metrics > /dev/null
+          mqe --template > template.yaml
+          rm "$GITHUB_WORKSPACE/backend/examples/results/sample.json"
+          mqe --config "$GITHUB_WORKSPACE/backend/examples/configs/sample.yaml"
+          test -s "$GITHUB_WORKSPACE/backend/examples/results/sample.json"
+
   images:
-    needs: test
+    needs: [test, package]
     runs-on: ubuntu-latest
     permissions:
       contents: read

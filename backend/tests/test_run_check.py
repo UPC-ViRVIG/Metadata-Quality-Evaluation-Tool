@@ -19,15 +19,15 @@ import pytest
 from fastapi.testclient import TestClient
 from rdflib import Graph
 
-import main
-from engine.evaluation_engine import EvaluationEngine
-import graph.graph_cache as graph_cache
-from metrics import profile_store
-from metrics.plugins.structural_completeness import (
+from echoes_mqe import main
+from echoes_mqe.engine.evaluation_engine import EvaluationEngine
+import echoes_mqe.graph.graph_cache as graph_cache
+from echoes_mqe.metrics import profile_store
+from echoes_mqe.metrics.plugins.structural_completeness import (
     StructuralCompletenessMetric,
     register_profile,
 )
-from models.dataset_context import DatasetContext
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 SHAPES = b"""

@@ -1,0 +1,37 @@
+# Metadata Quality Evaluation — DBpedia Artworks
+# ─────────────────────────────────────────────────────────
+# Fetches 10 artworks from DBpedia via SPARQL and evaluates
+# property completeness and multilingual coverage.
+# Structural completeness is excluded — no EDM profile matches
+# DBpedia data and the fallback produces uninformative results.
+#
+# Run:     mqe --config dbpedia_artworks.yaml
+# Inspect: mqe --inspect dbpedia_artworks.yaml
+
+datasets:
+
+  - id: dbpedia_artworks
+    label: "DBpedia Artworks"
+    source_config:
+      type: sparql_endpoint
+      endpoint_url: https://dbpedia.org/sparql
+      query: >
+        CONSTRUCT { ?s ?p ?o }
+        WHERE {
+          { SELECT DISTINCT ?s WHERE {
+              ?s a <http://dbpedia.org/ontology/Artwork> .
+            } LIMIT 10
+          }
+          ?s ?p ?o .
+        }
+    scope: null
+
+metrics:
+  - structural_completeness
+  - property_coverage
+  - multilingual_labeling_coverage
+  - foundational_format_consistency
+
+output:
+  path: ../results/dbpedia_artworks.json
+  format: json

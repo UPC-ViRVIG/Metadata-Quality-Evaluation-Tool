@@ -1,0 +1,29 @@
+# Metadata Quality Evaluation — Synthetic sample
+# ─────────────────────────────────────────────────────────
+# Evaluates the small made-up EDM dataset that ships with the tests,
+# so it runs anywhere, without network access or real data.
+# Connectivity is excluded: it requests every URI over HTTP.
+#
+# Run:     mqe --config sample.yaml
+# Inspect: mqe --inspect sample.yaml
+
+datasets:
+
+  - id: sample
+    label: "Synthetic sample"
+    source_config:
+      type: rdf_file
+      file_path: ../../tests/resources/sample.ttl
+      format: turtle
+    scope: null
+
+metrics:
+  - structural_completeness
+  - property_coverage
+  - multilingual_labeling_coverage
+  - foundational_format_consistency
+  - licensing_rights
+
+output:
+  path: ../results/sample.json
+  format: json

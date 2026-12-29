@@ -1,0 +1,46 @@
+# Synthetic sample dataset: made-up records, safe to publish.
+#
+# Small Europeana-style (EDM) data for tests and the example config:
+# two objects with their proxies and aggregations, language-tagged and
+# untagged text, a typed date, a rights statement and a blank node.
+
+@prefix edm:  <http://www.europeana.eu/schemas/edm/> .
+@prefix ore:  <http://www.openarchives.org/ore/terms/> .
+@prefix dc:   <http://purl.org/dc/elements/1.1/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:   <http://example.org/> .
+
+ex:item1 a edm:ProvidedCHO .
+ex:item2 a edm:ProvidedCHO .
+
+ex:proxy1 a ore:Proxy ;
+    ore:proxyFor ex:item1 ;
+    dc:title "Harbour at dusk"@en , "Port au crépuscule"@fr ;
+    dc:description "Oil painting of a harbour."@en ;
+    dc:creator ex:agent1 ;
+    dc:type "painting" ;
+    dcterms:created "1891-05-04"^^xsd:date ;
+    edm:type "IMAGE" .
+
+ex:proxy2 a ore:Proxy ;
+    ore:proxyFor ex:item2 ;
+    dc:title "Letter to a friend" ;
+    dc:identifier "INV-0042" ;
+    edm:type "TEXT" .
+
+ex:aggregation1 a ore:Aggregation ;
+    edm:aggregatedCHO ex:item1 ;
+    edm:dataProvider "Example Museum" ;
+    edm:provider "Example Aggregator" ;
+    edm:isShownAt <http://example.org/collection/item1> ;
+    edm:rights <http://creativecommons.org/publicdomain/zero/1.0/> .
+
+ex:aggregation2 a ore:Aggregation ;
+    edm:aggregatedCHO ex:item2 ;
+    edm:dataProvider "Example Archive" ;
+    dcterms:provenance [ dc:description "Digitised in 2020."@en ] .
+
+ex:agent1 a edm:Agent ;
+    skos:prefLabel "Example Painter"@en , "Exemple Peintre"@fr .

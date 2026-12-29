@@ -1,0 +1,560 @@
+{
+  "schema_version": 1,
+  "tool": "metadata-quality-evaluation-tool",
+  "tool_version": "1.0.0",
+  "created_at": "2026-12-29T11:01:15Z",
+  "created_by": "cli",
+  "metrics_config": {
+    "structural_completeness": {
+      "name": "Structural Completeness",
+      "description": "Measures the proportion of records that contain all required metadata fields, as defined by the detected schema profile.",
+      "tooltip": "Are all the expected fields filled in for each record?",
+      "dimension": "Contextual",
+      "weight": 1.0
+    },
+    "property_coverage": {
+      "name": "Property Coverage",
+      "description": "Measures how consistently metadata properties are used across all instances of each class in the dataset.",
+      "tooltip": "Are the same properties used consistently across all items of the same type?",
+      "dimension": "Contextual",
+      "weight": 1.0
+    },
+    "multilingual_labeling_coverage": {
+      "name": "Multilingual Labeling Coverage",
+      "description": "Measures the presence and distribution of language-tagged literals across the dataset, including how many resources contain multilingual metadata and how consistently languages are represented.",
+      "tooltip": "Does the metadata support multiple languages and use language tags consistently?",
+      "dimension": "Contextual",
+      "weight": 1.0
+    },
+    "foundational_format_consistency": {
+      "name": "Foundational and Format Consistency",
+      "description": "Measures URI validity, datatype correctness, language tag format, and structural issues.",
+      "tooltip": "Are the URIs, datatypes, and language tags in the metadata correctly formed?",
+      "dimension": "Representational",
+      "weight": 1.0
+    },
+    "licensing_rights": {
+      "name": "Licensing (Rights)",
+      "description": "Measures whether resources carry rights/licensing information, whether that information is expressed as a machine-actionable URI rather than free text, and whether it conforms to a recognized rights vocabulary such as RightsStatements.org or Creative Commons.",
+      "tooltip": "Is it clear whether and how this metadata and the resources it describes can be reused?",
+      "dimension": "Accessibility",
+      "weight": 1.0
+    }
+  },
+  "datasets": [
+    {
+      "dataset_id": "sample",
+      "label": "Synthetic sample",
+      "overall_score": 0.67248,
+      "stats": {
+        "triple_count": 30,
+        "entity_count": 7,
+        "class_count": 4
+      },
+      "class_groups": [],
+      "source_config": {
+        "type": "rdf_file",
+        "file_path": "../../tests/resources/sample.ttl",
+        "format": "turtle"
+      },
+      "scope": null,
+      "metric_options": {},
+      "metrics": [
+        {
+          "metric_id": "structural_completeness",
+          "name": "Structural Completeness",
+          "score": 0.6733,
+          "weight": 1.0,
+          "status": "computed",
+          "details": {
+            "profile": "edm",
+            "profile_name": "Europeana Data Model (EDM)",
+            "profile_sha256": "1e2149bb0c02f46231b595651d80ddbdf05b4c9ccefa2c70cf1e13624dde4de6",
+            "profile_source": "detected",
+            "low_confidence": false,
+            "scoring_version": 2,
+            "total_records": 5,
+            "typed_resources": 7,
+            "unchecked_resources": 2,
+            "median_record_completeness": 0.6,
+            "min_record_completeness": 0.3333,
+            "max_record_completeness": 1.0,
+            "score_distribution": {
+              "0.0": 0,
+              "0.1": 0,
+              "0.2": 0,
+              "0.3": 1,
+              "0.4": 0,
+              "0.5": 0,
+              "0.6": 2,
+              "0.7": 0,
+              "0.8": 1,
+              "0.9": 0,
+              "1.0": 1
+            },
+            "class_statistics": {
+              "http://www.europeana.eu/schemas/edm/Agent": {
+                "count": 1,
+                "mean": 1.0,
+                "median": 1.0,
+                "min": 1.0,
+                "max": 1.0,
+                "scores": [
+                  1.0
+                ]
+              },
+              "http://www.openarchives.org/ore/terms/Aggregation": {
+                "count": 2,
+                "mean": 0.5833,
+                "median": 0.5833,
+                "min": 0.3333,
+                "max": 0.8333,
+                "scores": [
+                  0.8333,
+                  0.3333
+                ]
+              },
+              "http://www.openarchives.org/ore/terms/Proxy": {
+                "count": 2,
+                "mean": 0.6,
+                "median": 0.6,
+                "min": 0.6,
+                "max": 0.6,
+                "scores": [
+                  0.6,
+                  0.6
+                ]
+              }
+            },
+            "notice": "Checked 5 resource(s); 2 of the 7 typed resource(s) are not covered by Europeana Data Model (EDM)."
+          },
+          "runtime_seconds": 0.0348
+        },
+        {
+          "metric_id": "property_coverage",
+          "name": "Property Coverage",
+          "score": 0.7417,
+          "weight": 1.0,
+          "status": "computed",
+          "details": {
+            "total_records": 7,
+            "classes_found": {
+              "http://www.openarchives.org/ore/terms/Aggregation": 2,
+              "http://www.europeana.eu/schemas/edm/Agent": 1,
+              "http://www.europeana.eu/schemas/edm/ProvidedCHO": 2,
+              "http://www.openarchives.org/ore/terms/Proxy": 2
+            },
+            "class_scores": {
+              "http://www.openarchives.org/ore/terms/Aggregation": 0.6667,
+              "http://www.europeana.eu/schemas/edm/Agent": 1.0,
+              "http://www.openarchives.org/ore/terms/Proxy": 0.6875
+            },
+            "class_property_fill_rates": {
+              "http://www.openarchives.org/ore/terms/Aggregation": {
+                "http://www.europeana.eu/schemas/edm/provider": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://www.europeana.eu/schemas/edm/isShownAt": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://www.europeana.eu/schemas/edm/rights": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://purl.org/dc/terms/provenance": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://www.europeana.eu/schemas/edm/aggregatedCHO": {
+                  "present": 2,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                },
+                "http://www.europeana.eu/schemas/edm/dataProvider": {
+                  "present": 2,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                }
+              },
+              "http://www.europeana.eu/schemas/edm/Agent": {
+                "http://www.w3.org/2004/02/skos/core#prefLabel": {
+                  "present": 1,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                }
+              },
+              "http://www.europeana.eu/schemas/edm/ProvidedCHO": {},
+              "http://www.openarchives.org/ore/terms/Proxy": {
+                "http://purl.org/dc/elements/1.1/description": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://purl.org/dc/elements/1.1/creator": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://purl.org/dc/elements/1.1/type": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://purl.org/dc/terms/created": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://purl.org/dc/elements/1.1/identifier": {
+                  "present": 1,
+                  "missing": 1,
+                  "fill_rate": 0.5
+                },
+                "http://www.openarchives.org/ore/terms/proxyFor": {
+                  "present": 2,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                },
+                "http://purl.org/dc/elements/1.1/title": {
+                  "present": 2,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                },
+                "http://www.europeana.eu/schemas/edm/type": {
+                  "present": 2,
+                  "missing": 0,
+                  "fill_rate": 1.0
+                }
+              }
+            }
+          },
+          "runtime_seconds": 0.0008
+        },
+        {
+          "metric_id": "multilingual_labeling_coverage",
+          "name": "Multilingual Labeling Coverage",
+          "score": 0.2643,
+          "weight": 1.0,
+          "status": "computed",
+          "details": {
+            "scoring_version": 3,
+            "total_resources": 7,
+            "general_info": {
+              "resource_language_distribution": {
+                "0": 4,
+                "1": 1,
+                "2+": 2
+              },
+              "tagged_literal_count": 6,
+              "untagged_literal_count": 8,
+              "dominant_language": "en",
+              "dominant_language_ratio": 0.4286,
+              "unattributed_literal_count": 0
+            },
+            "language_distribution": [
+              {
+                "language": "en",
+                "resource_count": 3,
+                "literal_count": 4
+              },
+              {
+                "language": "fr",
+                "resource_count": 2,
+                "literal_count": 2
+              }
+            ],
+            "heatmap": {
+              "languages": [
+                "en",
+                "fr"
+              ],
+              "classes": [
+                {
+                  "class_uri": "http://www.openarchives.org/ore/terms/Aggregation",
+                  "class_label": "Aggregation",
+                  "total": 2,
+                  "coverage": {
+                    "en": 0.5,
+                    "fr": 0.0
+                  },
+                  "density_data": {
+                    "en": [
+                      0.5
+                    ],
+                    "fr": []
+                  }
+                },
+                {
+                  "class_uri": "http://www.europeana.eu/schemas/edm/ProvidedCHO",
+                  "class_label": "ProvidedCHO",
+                  "total": 2,
+                  "coverage": {
+                    "en": 0.0,
+                    "fr": 0.0
+                  },
+                  "density_data": {
+                    "en": [],
+                    "fr": []
+                  }
+                },
+                {
+                  "class_uri": "http://www.openarchives.org/ore/terms/Proxy",
+                  "class_label": "Proxy",
+                  "total": 2,
+                  "coverage": {
+                    "en": 0.5,
+                    "fr": 0.5
+                  },
+                  "density_data": {
+                    "en": [
+                      0.4
+                    ],
+                    "fr": [
+                      0.2
+                    ]
+                  }
+                },
+                {
+                  "class_uri": "http://www.europeana.eu/schemas/edm/Agent",
+                  "class_label": "Agent",
+                  "total": 1,
+                  "coverage": {
+                    "en": 1.0,
+                    "fr": 1.0
+                  },
+                  "density_data": {
+                    "en": [
+                      0.5
+                    ],
+                    "fr": [
+                      0.5
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "runtime_seconds": 0.0005
+        },
+        {
+          "metric_id": "foundational_format_consistency",
+          "name": "Foundational and Format Consistency",
+          "score": 0.9688,
+          "weight": 1.0,
+          "status": "computed",
+          "details": {
+            "scores": {
+              "uri_validity": 1.0,
+              "datatype_correctness": 1.0,
+              "language_tag_format": 1.0,
+              "structural_issues": 0.875
+            },
+            "uri_validity": {
+              "total_uri_count": 73,
+              "invalid_count": 0,
+              "invalid_by_property": [],
+              "invalid_by_reason": [],
+              "invalid_by_position": [],
+              "class_violation_rates": {
+                "http://www.openarchives.org/ore/terms/Aggregation": 0.0,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                "http://www.europeana.eu/schemas/edm/Agent": 0.0
+              },
+              "samples": []
+            },
+            "datatype_correctness": {
+              "total_typed_literals": 1,
+              "invalid_count": 0,
+              "invalid_by_datatype": [],
+              "invalid_by_property": [],
+              "class_violation_rates": {
+                "http://www.openarchives.org/ore/terms/Aggregation": 0.0,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                "http://www.europeana.eu/schemas/edm/Agent": 0.0
+              },
+              "samples": []
+            },
+            "language_tag_format": {
+              "total_lang_literals": 6,
+              "invalid_count": 0,
+              "invalid_tags": [],
+              "invalid_by_property": [],
+              "class_violation_rates": {
+                "http://www.openarchives.org/ore/terms/Aggregation": 0.0,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                "http://www.europeana.eu/schemas/edm/Agent": 0.0
+              },
+              "samples": []
+            },
+            "structural_issues": {
+              "blank_node_subjects": {
+                "count": 1,
+                "class_violation_rates": {},
+                "samples": [
+                  {
+                    "predicate": "http://purl.org/dc/elements/1.1/description",
+                    "object": "Digitised in 2020."
+                  }
+                ]
+              },
+              "empty_literals": {
+                "count": 0,
+                "by_property": [],
+                "class_violation_rates": {
+                  "http://www.openarchives.org/ore/terms/Aggregation": 0.0,
+                  "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                  "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                  "http://www.europeana.eu/schemas/edm/Agent": 0.0
+                },
+                "samples": []
+              },
+              "class_violation_rates": {
+                "http://www.openarchives.org/ore/terms/Aggregation": 0.0,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                "http://www.europeana.eu/schemas/edm/Agent": 0.0
+              }
+            }
+          },
+          "runtime_seconds": 0.0014
+        },
+        {
+          "metric_id": "licensing_rights",
+          "name": "Licensing (Rights)",
+          "score": 0.7143,
+          "weight": 1.0,
+          "status": "computed",
+          "details": {
+            "scoring_version": 2,
+            "scores": {
+              "rights_coverage": 0.1429,
+              "machine_readability": 1.0,
+              "vocabulary_conformance": 1.0
+            },
+            "rights_coverage": {
+              "total_resources": 7,
+              "resources_with_rights": 1,
+              "class_fill_rates": {
+                "http://www.europeana.eu/schemas/edm/Agent": 0.0,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 0.0,
+                "http://www.openarchives.org/ore/terms/Proxy": 0.0,
+                "http://www.openarchives.org/ore/terms/Aggregation": 0.5
+              },
+              "classes_found": {
+                "http://www.openarchives.org/ore/terms/Aggregation": 2,
+                "http://www.europeana.eu/schemas/edm/Agent": 1,
+                "http://www.europeana.eu/schemas/edm/ProvidedCHO": 2,
+                "http://www.openarchives.org/ore/terms/Proxy": 2
+              },
+              "samples": [
+                {
+                  "subject": "http://example.org/aggregation2",
+                  "class": "http://www.openarchives.org/ore/terms/Aggregation"
+                },
+                {
+                  "subject": "http://example.org/agent1",
+                  "class": "http://www.europeana.eu/schemas/edm/Agent"
+                },
+                {
+                  "subject": "http://example.org/item2",
+                  "class": "http://www.europeana.eu/schemas/edm/ProvidedCHO"
+                },
+                {
+                  "subject": "http://example.org/item1",
+                  "class": "http://www.europeana.eu/schemas/edm/ProvidedCHO"
+                },
+                {
+                  "subject": "http://example.org/proxy1",
+                  "class": "http://www.openarchives.org/ore/terms/Proxy"
+                },
+                {
+                  "subject": "http://example.org/proxy2",
+                  "class": "http://www.openarchives.org/ore/terms/Proxy"
+                }
+              ]
+            },
+            "machine_readability": {
+              "total_signals": 1,
+              "literal_count": 0,
+              "invalid_by_property": [],
+              "samples": []
+            },
+            "vocabulary_conformance": {
+              "total_uri_signals": 1,
+              "unrecognized_count": 0,
+              "samples": []
+            },
+            "rights_category_distribution": [
+              {
+                "category": "public_domain",
+                "count": 1
+              }
+            ]
+          },
+          "runtime_seconds": 0.0007
+        }
+      ],
+      "exports": {
+        "foundational_format_consistency": {
+          "datatype_correctness": [],
+          "language_tag_format": [],
+          "structural_issues": [
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "_blank_node",
+              "property": "http://purl.org/dc/elements/1.1/description",
+              "issue_type": "blank_node_subject",
+              "detail": "Object: Digitised in 2020."
+            }
+          ],
+          "uri_validity": []
+        },
+        "licensing_rights": {
+          "missing_rights": [
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/aggregation2",
+              "class": "http://www.openarchives.org/ore/terms/Aggregation"
+            },
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/agent1",
+              "class": "http://www.europeana.eu/schemas/edm/Agent"
+            },
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/item2",
+              "class": "http://www.europeana.eu/schemas/edm/ProvidedCHO"
+            },
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/item1",
+              "class": "http://www.europeana.eu/schemas/edm/ProvidedCHO"
+            },
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/proxy1",
+              "class": "http://www.openarchives.org/ore/terms/Proxy"
+            },
+            {
+              "dataset_label": "Synthetic sample",
+              "subject": "http://example.org/proxy2",
+              "class": "http://www.openarchives.org/ore/terms/Proxy"
+            }
+          ],
+          "non_machine_readable": [],
+          "unrecognized_vocabulary": []
+        }
+      }
+    }
+  ]
+}

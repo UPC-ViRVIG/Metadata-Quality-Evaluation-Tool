@@ -12,9 +12,9 @@ case reaches SLOW_RUN_WARNING_SECONDS.
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDFS
 
-from metrics.plugins import connectivity
-from metrics.plugins.connectivity import ConnectivityMetric, _estimate_check
-from models.dataset_context import DatasetContext
+from echoes_mqe.metrics.plugins import connectivity
+from echoes_mqe.metrics.plugins.connectivity import ConnectivityMetric, _estimate_check
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 def _graph(uris: list[str]) -> Graph:

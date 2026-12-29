@@ -22,9 +22,9 @@ from urllib.error import HTTPError, URLError
 from unittest.mock import MagicMock, patch
 from rdflib import Graph
 
-import graph.graph_cache as graph_cache
-from datasource.datasource_factory import DataSourceFactory
-from datasource.datasource_exceptions import (
+import echoes_mqe.graph.graph_cache as graph_cache
+from echoes_mqe.datasource.datasource_factory import DataSourceFactory
+from echoes_mqe.datasource.datasource_exceptions import (
     InvalidDataSourceConfiguration,
     DataSourceLoadError,
     UnsupportedDataSourceException,
@@ -43,7 +43,7 @@ def test_rdf_file_valid_turtle():
 
     source_config = {
         "type": "rdf_file",
-        "file_path": str(TEST_RESOURCES / "valid.ttl"),
+        "file_path": str(TEST_RESOURCES / "sample.ttl"),
         "format": "turtle",
     }
 
@@ -58,7 +58,7 @@ def test_rdf_file_autodetect_format():
 
     source_config = {
         "type": "rdf_file",
-        "file_path": str(TEST_RESOURCES / "valid.ttl"),
+        "file_path": str(TEST_RESOURCES / "sample.ttl"),
         # No format provided
     }
 
@@ -86,7 +86,7 @@ def test_sparql_endpoint_valid_construct():
     mock_results = MagicMock()
     mock_results.graph = fake_graph
 
-    with patch("datasource.sources.sparql_endpoint.Graph.query", return_value=mock_results):
+    with patch("echoes_mqe.datasource.sources.sparql_endpoint.Graph.query", return_value=mock_results):
         source = DataSourceFactory.create(source_config)
         graph = source.load()
 
@@ -156,7 +156,7 @@ def test_rdf_file_invalid_format_declaration():
 
     source_config = {
         "type": "rdf_file",
-        "file_path": str(TEST_RESOURCES / "valid.ttl"),
+        "file_path": str(TEST_RESOURCES / "sample.ttl"),
         "format": "invalid_format",
     }
 
@@ -229,7 +229,7 @@ def _failing_source(cause):
     )
     wrapped.__cause__ = cause
 
-    with patch("datasource.sources.sparql_endpoint.Graph.query",
+    with patch("echoes_mqe.datasource.sources.sparql_endpoint.Graph.query",
                side_effect=wrapped):
         with pytest.raises(DataSourceLoadError) as raised:
             source.load()
@@ -335,7 +335,7 @@ def test_diagnosis_does_not_query_the_endpoint_again():
     wrapped = ValueError("wrapped")
     wrapped.__cause__ = _http_error(429)
 
-    with patch("datasource.sources.sparql_endpoint.Graph.query",
+    with patch("echoes_mqe.datasource.sources.sparql_endpoint.Graph.query",
                side_effect=wrapped) as query:
         with pytest.raises(DataSourceLoadError):
             source.load()
@@ -358,7 +358,7 @@ def test_select_query_still_reports_the_construct_requirement():
 
     bindings = MagicMock(spec=[])  # no .graph attribute
 
-    with patch("datasource.sources.sparql_endpoint.Graph.query",
+    with patch("echoes_mqe.datasource.sources.sparql_endpoint.Graph.query",
                return_value=bindings):
         with pytest.raises(DataSourceLoadError, match="CONSTRUCT"):
             source.load()
