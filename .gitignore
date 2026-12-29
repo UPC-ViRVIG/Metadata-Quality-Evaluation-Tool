@@ -7,3 +7,7 @@ venv/
 .DS_Store
 scripts/
 uploads/
+
+# Claude Code (kept private)
+CLAUDE.md
+.claude/

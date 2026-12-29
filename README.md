@@ -2,7 +2,7 @@
 
 A visualization-driven tool for evaluating and comparing metadata quality in semantic (RDF / Linked Data) collections, with a focus on Digital Cultural Heritage. It supports query-based and file-based selection of collections, restriction of an evaluation to specific RDF classes, and interactive visualization of results both *within* a single collection and *across* several of them.
 
-Built as part of the **ECHOES** European cultural heritage initiative, and as the practical component of the master's thesis *"A Visualization Tool for Metadata Quality Evaluation in Digital Cultural Heritage."*
+Built as part of the **ECHOES** European cultural heritage initiative.
 
 ---
 
@@ -800,4 +800,4 @@ Dash sends an uploaded file through a callback as a base64 data URL, which adds 
 
 ## Acknowledgements
 
-Developed within the **ECHOES** European cultural heritage initiative, and as the practical component of the master's thesis *"A Visualization Tool for Metadata Quality Evaluation in Digital Cultural Heritage."*
+Developed within the **ECHOES** European cultural heritage initiative.
