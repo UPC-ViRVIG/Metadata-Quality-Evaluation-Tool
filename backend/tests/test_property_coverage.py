@@ -15,12 +15,12 @@ from pathlib import Path
 
 from rdflib import Graph, RDF
 
-from graph.scope_filter import apply
-from metrics.plugins.foundational_format_consistency import (
+from echoes_mqe.graph.scope_filter import apply
+from echoes_mqe.metrics.plugins.foundational_format_consistency import (
     FoundationalFormatConsistencyMetric,
 )
-from metrics.plugins.property_coverage import PropertyCoverageMetric
-from models.dataset_context import DatasetContext
+from echoes_mqe.metrics.plugins.property_coverage import PropertyCoverageMetric
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 FIXTURE = (

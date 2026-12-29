@@ -20,7 +20,12 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY . .
+# The application as the same package the CLI is installed from. Its
+# dependencies are already in place from the pinned list; pip check
+# fails the build if that list lacks one the package needs.
+COPY pyproject.toml .
+COPY src ./src
+RUN pip install --no-deps . && pip check
 
 # The app writes nothing to disk, so any user may run it. OpenShift
 # replaces this with a random user id; elsewhere it avoids root.
@@ -31,4 +36,4 @@ EXPOSE 8000
 # Exactly one process: the graph and export caches live in this
 # process's memory, so several workers would not see each other's
 # caches. Concurrent requests are served by uvicorn's thread pool.
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "echoes_mqe.main:app", "--host", "0.0.0.0", "--port", "8000"]

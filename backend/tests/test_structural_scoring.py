@@ -18,14 +18,14 @@ import pytest
 from pyshacl import validate
 from rdflib import Graph
 
-from metrics import profile_store
-from metrics.plugins.structural_completeness import (
+from echoes_mqe.metrics import profile_store
+from echoes_mqe.metrics.plugins.structural_completeness import (
     SCORING_VERSION,
     StructuralCompletenessMetric,
     compute_per_record_scores,
 )
-from metrics.shacl_shapes import failed_constraints, record_constraints
-from models.dataset_context import DatasetContext
+from echoes_mqe.metrics.shacl_shapes import failed_constraints, record_constraints
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 PREFIXES = """

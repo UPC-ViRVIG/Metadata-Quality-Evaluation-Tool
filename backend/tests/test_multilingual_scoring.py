@@ -15,11 +15,11 @@ from pathlib import Path
 
 from rdflib import Graph
 
-from metrics.plugins.multilingual_labeling_coverage import (
+from echoes_mqe.metrics.plugins.multilingual_labeling_coverage import (
     SCORING_VERSION,
     MultilingualLabelingCoverageMetric,
 )
-from models.dataset_context import DatasetContext
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 FIXTURES = Path(__file__).parent / "evaluation" / "multilingual_labeling_coverage"

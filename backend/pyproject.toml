@@ -1,0 +1,46 @@
+# Packaging for the evaluation backend.
+#
+#   pip install .            the evaluation pipeline and the mqe command
+#   pip install ".[server]"  also the FastAPI server, as in the backend image
+#
+# The version is __version__ in src/echoes_mqe/__init__.py. Dependencies
+# here are the lowest versions the code is known to work with;
+# requirements.txt pins the exact versions the image is built with.
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "echoes-metadata-quality"
+dynamic = ["version"]
+description = "Metadata quality evaluation for cultural heritage Linked Data"
+requires-python = ">=3.11"
+dependencies = [
+    "rdflib>=7.6",
+    "pyshacl>=0.31",
+    "pydantic>=2.12",
+    "PyYAML>=6.0",
+    "httpx>=0.28",
+    "pyparsing>=3.3",
+]
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.133",
+    "uvicorn>=0.41",
+]
+
+[project.scripts]
+mqe = "echoes_mqe.cli.cli:main"
+
+[tool.hatch.version]
+path = "src/echoes_mqe/__init__.py"
+
+# The wheel holds the package folder whole, so metrics_config.json and
+# the SHACL profiles in metrics/shapes travel with the code.
+[tool.hatch.build.targets.wheel]
+packages = ["src/echoes_mqe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

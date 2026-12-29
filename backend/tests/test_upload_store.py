@@ -13,11 +13,11 @@ sees once the graph has left memory: a request to upload again.
 
 import pytest
 
-import graph.graph_cache as graph_cache
-import datasource.upload_store as upload_store
-from datasource.datasource_factory import DataSourceFactory
-from datasource.datasource_exceptions import DataSourceLoadError
-from datasource.upload_store import (
+import echoes_mqe.graph.graph_cache as graph_cache
+import echoes_mqe.datasource.upload_store as upload_store
+from echoes_mqe.datasource.datasource_factory import DataSourceFactory
+from echoes_mqe.datasource.datasource_exceptions import DataSourceLoadError
+from echoes_mqe.datasource.upload_store import (
     MAX_UPLOAD_BYTES,
     UploadError,
     save,

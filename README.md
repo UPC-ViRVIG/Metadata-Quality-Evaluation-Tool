@@ -53,7 +53,7 @@ Key capabilities:
 
 ## Quality Model
 
-Metrics are grouped into four quality dimensions. Dimensions and metrics are both defined in [`backend/config/metrics_config.json`](backend/config/metrics_config.json) — the frontend never hardcodes metric names, so the configuration file is the single source of truth.
+Metrics are grouped into four quality dimensions. Dimensions and metrics are both defined in [`backend/src/echoes_mqe/config/metrics_config.json`](backend/src/echoes_mqe/config/metrics_config.json) — the frontend never hardcodes metric names, so the configuration file is the single source of truth.
 
 | Dimension | Question it answers |
 | --- | --- |
@@ -74,7 +74,7 @@ Metrics are grouped into four quality dimensions. Dimensions and metrics are bot
 
 An **overall score** per dataset is the weighted mean of the metrics that computed successfully. Metrics that failed or were not applicable are excluded rather than counted as zero; if nothing computed, the overall score is `null` rather than a fabricated number.
 
-SHACL shape profiles used by `structural_completeness` live in [`backend/metrics/shapes/`](backend/metrics/shapes/) (`edm_profile.ttl`, `core_profile.ttl`).
+SHACL shape profiles used by `structural_completeness` live in [`backend/src/echoes_mqe/metrics/shapes/`](backend/src/echoes_mqe/metrics/shapes/) (`edm_profile.ttl`, `core_profile.ttl`).
 
 ---
 
@@ -92,7 +92,7 @@ The application is split into two independently runnable services plus a CLI, al
 └──────────────────────────┘          │      ↓          ↓          ↓         │
                                       │  Data Source  Scope     Metric       │
 ┌──────────────────────────┐          │  (Strategy)   Filter    Plugins      │
-│  CLI (backend/cli)       │ ───────▶ │      ↓                    ↓          │
+│  CLI (mqe command)       │ ───────▶ │      ↓                    ↓          │
 │  YAML config in,         │  direct  │  Graph Cache        Result           │
 │  JSON / CSV out          │  import  │                     Aggregator       │
 └──────────────────────────┘          └──────────────────────────────────────┘
@@ -164,6 +164,7 @@ cd backend
 python -m venv venv
 venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -e .
 ```
 
 Linux / macOS:
@@ -173,9 +174,10 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+pip install -e .
 ```
 
-> **Note:** the CLI additionally requires PyYAML. If `python cli/cli.py --help` fails with `ModuleNotFoundError: No module named 'yaml'`, install it into the backend environment with `pip install PyYAML`.
+The backend is a Python package, `echoes_mqe`, with its code under `backend/src/`. `requirements.txt` installs the exact dependency versions the container image uses; `pip install -e .` then installs the package itself in *editable* mode, so changes to the code take effect without reinstalling. It also installs the `mqe` command (see [Command-Line Interface](#command-line-interface)).
 
 **3. Set up the frontend**
 
@@ -208,7 +210,7 @@ Both services must be running for the dashboard to work. The frontend talks to t
 **Terminal 1 — backend** (from `backend/`, with its venv active):
 
 ```bash
-uvicorn main:app --reload
+uvicorn echoes_mqe.main:app --reload
 ```
 
 The API is served at `http://127.0.0.1:8000`, with interactive OpenAPI docs at `http://127.0.0.1:8000/docs`.
@@ -289,14 +291,14 @@ Archives written by the CLI can be imported the same way, and result files from 
 ```json
 {
   "type": "rdf_file",
-  "file_path": "tests/resources/valid.ttl",
+  "file_path": "tests/resources/sample.ttl",
   "format": "turtle"
 }
 ```
 
 - `format` is optional — RDFLib attempts auto-detection from the file extension when it is omitted.
 - Supported formats include `turtle`, `xml`, `n3`, `nt`, and `json-ld`.
-- Relative paths resolve against the process working directory, i.e. `backend/` when the server or the CLI is started from there.
+- Relative paths resolve against the process working directory, i.e. `backend/` when the server is started from there. In a CLI config file they resolve against the folder the config file is in instead (see [Configuration format](#configuration-format)).
 - A file uploaded through the dashboard is never written to disk: the backend parses it into memory and keeps the graph in the graph cache, and the source becomes an `upload` source that finds it by its `upload_id`. The cached graph is the only copy, so once it is evicted to free memory, or the backend restarts, the source reports that the file has to be uploaded again. Every upload gets a new id, so re-uploading a changed file is never served from the previous cache entry.
 
 ### SPARQL endpoint
@@ -320,11 +322,14 @@ Bounding the query with `LIMIT` is strongly recommended when exploring a large p
 
 ## Command-Line Interface
 
-The CLI runs the same pipeline as the API without starting a server, which makes it the right tool for reproducible and scripted evaluations. Run it from the `backend/` directory with the backend virtual environment active.
+The CLI runs the same pipeline as the API without starting a server, which makes it the right tool for reproducible and scripted evaluations. It is the `mqe` command of the backend package, so it needs no clone of the repository:
 
 ```bash
-python cli/cli.py --help
+pip install ./backend        # from a clone; the server's dependencies are not needed
+mqe --help
 ```
+
+The backend environment from [Installation](#installation) has it already. Where `mqe` is not found (pip warns when it installs commands into a folder that is not on the `PATH`), `python -m echoes_mqe.cli` does the same. The package needs Python 3.11 or newer.
 
 | Command | Description |
 | --- | --- |
@@ -333,19 +338,20 @@ python cli/cli.py --help
 | `--benchmark FILE`, `-b` | Run the evaluation twice — cold cache, then warm — and report the parsing cost eliminated by the graph cache, plus per-metric runtimes. |
 | `--template`, `-t` | Print an annotated example config to stdout. |
 | `--list-metrics`, `-l` | List available metric IDs and their descriptions. |
+| `--version`, `-V` | Print the installed version. |
 | `--help`, `-h` | Show all commands. |
 
 ### Typical workflow
 
 ```bash
 # 1. Create a config from the annotated template
-python cli/cli.py --template > cli/configs/my_evaluation.yaml
+mqe --template > my_evaluation.yaml
 
 # 2. Discover which classes exist in the data
-python cli/cli.py --inspect cli/configs/my_evaluation.yaml
+mqe --inspect my_evaluation.yaml
 
 # 3. Run the evaluation
-python cli/cli.py --config cli/configs/my_evaluation.yaml
+mqe --config my_evaluation.yaml
 ```
 
 ### Configuration format
@@ -358,7 +364,7 @@ datasets:
     label: "Europeana EDM Export"
     source_config:
       type: rdf_file
-      file_path: tests/resources/valid.ttl
+      file_path: data/europeana_export.ttl   # relative to this file's folder
       format: turtle
     scope: null            # null = full graph, or a list of class URIs
 
@@ -390,15 +396,15 @@ output:
 
 Notes:
 
-- **Relative output paths resolve against the `cli/` directory**, not the current working directory, so results always land in a predictable place. Absolute paths are used as-is.
-- Omitting the `output` section prints results to stdout; progress and summaries always go to stderr, so `python cli/cli.py -c config.yaml > results.json` yields clean output.
+- **Relative paths resolve against the folder the config file is in**, not the current working directory: `file_path`, the files under `profiles:` and the `output` path alike. A config therefore works the same from any folder, and can be moved or shared together with its data. Absolute paths are used as-is, and a `file_path` that is a URL is left as it is. Archives record `file_path` as written in the config, so a shared archive does not reveal the folders of the machine it was made on.
+- Omitting the `output` section prints results to stdout; progress and summaries always go to stderr, so `mqe -c config.yaml > results.json` yields clean output. Both are written as UTF-8 on every system.
 - `json` produces a **results archive** — the full nested result plus provenance and the complete export rows — which can be imported straight into the dashboard. Because the export rows travel with it, an archive is considerably larger than the old output. `csv` produces one row per (dataset, metric) with score and status, and is a summary only: it cannot be imported back.
-- Result files from earlier CLI versions (a bare JSON list with no envelope) still import as the legacy format, so the samples in `cli/results/` remain usable.
+- Result files from earlier CLI versions (a bare JSON list with no envelope) still import as the legacy format, so the samples in `backend/examples/results/` remain usable.
 - A metric ID that is unknown to the configuration or registry is skipped with a warning rather than aborting the run.
 - Each dataset can set `metric_options`, mirroring the API, e.g. `structural_completeness: {profile: edm}`. An invalid option stops the run with an error. `--list-metrics` shows each metric's options and choices.
-- A top-level `profiles:` section adds your own SHACL files under the id you give them, e.g. `profiles: {my_model: shapes/my_model.ttl}`, so `metric_options` can choose `profile: my_model`. They are checked as in the dashboard and kept in memory for that run only.
+- A top-level `profiles:` section adds your own SHACL files under the id you give them, e.g. `profiles: {my_model: shapes/my_model.ttl}` (relative to the config file's folder), so `metric_options` can choose `profile: my_model`. They are checked as in the dashboard and kept in memory for that run only.
 
-Ready-made configs are in [`backend/cli/configs/`](backend/cli/configs/), with sample outputs in [`backend/cli/results/`](backend/cli/results/).
+Ready-made configs are in [`backend/examples/configs/`](backend/examples/configs/), with sample outputs in [`backend/examples/results/`](backend/examples/results/).
 
 ---
 
@@ -433,7 +439,7 @@ Request:
       "label": "Local Turtle Test",
       "source_config": {
         "type": "rdf_file",
-        "file_path": "tests/resources/valid.ttl",
+        "file_path": "tests/resources/sample.ttl",
         "format": "turtle"
       },
       "scope": null
@@ -595,12 +601,16 @@ Export rows are cached in memory during `/evaluate`, keyed by `(dataset_id, metr
 
 ```
 backend/
+  pyproject.toml             package definition: dependencies, the mqe command
+  requirements.txt           exact dependency versions of the container image
+  examples/
+    configs/                 ready-made YAML evaluation configs
+    results/                 sample CLI output
+  src/echoes_mqe/            the package
     api/                     FastAPI endpoints and request handling
         evaluation_controller.py  the API layer implementation
-    cli/                     Command-line interface
+    cli/                     Command-line interface (the mqe command)
         cli.py                    argument parsing and command dispatch
-        configs/                  ready-made YAML evaluation configs
-        results/                  sample CLI output
     config/                  Metric and dimension configuration
         metrics_config.json       single source of truth for metric metadata
         config_loader.py          config access helpers
@@ -627,8 +637,8 @@ backend/
     models/                  Request, response, and internal models
     results_aggregator/
         result_aggregator.py      weighted score aggregation
-    tests/                   Unit tests and RDF test fixtures
     main.py                  FastAPI application entry point
+  tests/                     Unit tests and RDF test fixtures
 
 frontend/
     app.py                   Dash entry point + top-level layout
@@ -662,7 +672,7 @@ frontend/
 
 Three additive steps — no other component changes:
 
-1. **Create the plugin** in `backend/metrics/plugins/`, subclassing `MetricPlugin`:
+1. **Create the plugin** in `backend/src/echoes_mqe/metrics/plugins/`, subclassing `MetricPlugin`:
 
    ```python
    from metrics.metric_plugin import MetricPlugin
@@ -687,7 +697,7 @@ Three additive steps — no other component changes:
 
    Use `self.error_result(...)` for recoverable failures instead of raising — partial evaluation results must stay available to the user.
 
-2. **Register it** in `backend/metrics/metric_registry.py`:
+2. **Register it** in `backend/src/echoes_mqe/metrics/metric_registry.py`:
 
    ```python
    METRIC_REGISTRY = {
@@ -696,7 +706,7 @@ Three additive steps — no other component changes:
    }
    ```
 
-3. **Describe it** in `backend/config/metrics_config.json`:
+3. **Describe it** in `backend/src/echoes_mqe/config/metrics_config.json`:
 
    ```json
    "my_metric": {
@@ -712,7 +722,7 @@ The metric now appears in the sidebar automatically. To visualize it beyond the 
 
 ### Adding a data source type
 
-1. Implement the `DataSource` interface in `backend/datasource/sources/`, returning an `rdflib.Graph` from `load()` and consulting the graph cache as the existing sources do.
+1. Implement the `DataSource` interface in `backend/src/echoes_mqe/datasource/sources/`, returning an `rdflib.Graph` from `load()` and consulting the graph cache as the existing sources do.
 2. Add a `case` for the new `type` value in `DataSourceFactory.create()`.
 
 No engine or API change is required.
@@ -721,13 +731,15 @@ No engine or API change is required.
 
 ## Testing
 
-Unit tests live in `backend/tests/`, with RDF fixtures under `backend/tests/resources/` and per-metric evaluation fixtures under `backend/tests/evaluation/`. Three suites exist: the data source layer; the results archive round trip (`test_result_archive.py`), which also checks every result file shipped in `backend/cli/results/` still imports; and the upload store (`test_upload_store.py`), which covers parsing uploads into memory (nothing on disk), format guessing, the handling of client-supplied file names, and the message once an upload has left memory.
+Unit tests live in `backend/tests/`, with RDF fixtures under `backend/tests/resources/` and per-metric evaluation fixtures under `backend/tests/evaluation/`. Three suites exist: the data source layer; the results archive round trip (`test_result_archive.py`), which also checks every result file shipped in `backend/examples/results/` still imports; and the upload store (`test_upload_store.py`), which covers parsing uploads into memory (nothing on disk), format guessing, the handling of client-supplied file names, and the message once an upload has left memory.
 
-From `backend/`, with the virtual environment active:
+From `backend/`, with the virtual environment active and the package installed (see [Installation](#installation)):
 
 ```bash
 python -m pytest
 ```
+
+The tests import the installed package, not the files under `src/`, so they check what users get. In CI they also run against the built wheel on Python 3.11 to 3.14 and on Windows, followed by the `mqe` commands run from another folder.
 
 The evaluation fixtures are small, hand-written Turtle files, each isolating one condition — perfect coverage, invalid BCP 47 tags, multi-typed records, unknown classes, and so on — so that metric behaviour can be checked against a known expected outcome.
 
@@ -757,8 +769,8 @@ What a deployment must respect:
 **"Cannot reach the backend. Make sure the FastAPI server is running."**
 The Dash app is up but `uvicorn` is not, or it is bound to a different port. The frontend expects `http://127.0.0.1:8000`.
 
-**`ModuleNotFoundError: No module named 'yaml'` when running the CLI.**
-PyYAML is required by the CLI. Install it into the backend environment: `pip install PyYAML`.
+**`ModuleNotFoundError: No module named 'echoes_mqe'`.**
+The package is not installed in the active environment. From `backend/`, run `pip install -e .` (see [Installation](#installation)).
 
 **A SPARQL endpoint returns 502 or 422.**
 Most often the query spans multiple lines inside a JSON body. Collapse it to a single line. If the query still fails, it may be too large or slow for the public endpoint — add or lower a `LIMIT`.

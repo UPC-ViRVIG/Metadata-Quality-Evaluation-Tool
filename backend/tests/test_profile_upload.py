@@ -17,9 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 from rdflib import Graph
 
-import main
-from metrics import profile_store
-from metrics.plugins.structural_completeness import (
+from echoes_mqe import main
+from echoes_mqe.metrics import profile_store
+from echoes_mqe.metrics.plugins.structural_completeness import (
     PROFILES,
     StructuralCompletenessMetric,
     all_profiles,
@@ -27,8 +27,8 @@ from metrics.plugins.structural_completeness import (
     register_profile,
     remove_profile,
 )
-from metrics.profile_store import ProfileError
-from models.dataset_context import DatasetContext
+from echoes_mqe.metrics.profile_store import ProfileError
+from echoes_mqe.models.dataset_context import DatasetContext
 
 
 SHAPES = b"""
@@ -398,6 +398,6 @@ def test_rdflib_never_loads_graphs_named_in_a_query():
     """A FROM clause cannot make the server download a graph."""
 
     import rdflib.plugins.sparql
-    import metrics.shacl_shapes  # noqa: F401  (switches loading off)
+    import echoes_mqe.metrics.shacl_shapes  # noqa: F401  (switches loading off)
 
     assert rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS is False
