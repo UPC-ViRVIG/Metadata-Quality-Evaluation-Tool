@@ -94,7 +94,7 @@ def save(filename: str, content: bytes) -> dict:
     UploadError
         If the file is empty, exceeds the size limit, has no usable
         name or no recognised extension, cannot be parsed, or has more
-        triples than the graph cache may hold.
+        triples than the graph cache may hold for uploads.
     """
     if not content:
         raise UploadError("The uploaded file is empty.")
@@ -126,14 +126,15 @@ def save(filename: str, content: bytes) -> dict:
         rdflib_logger.setLevel(previous_level)
 
     triple_count = len(graph)
-    if triple_count > _cache.MAX_CACHED_TRIPLES:
+    upload_budget = _cache.budget(upload=True)
+    if triple_count > upload_budget:
         raise UploadError(
             f"The file has {triple_count:,} triples, more than this server "
-            f"can hold ({_cache.MAX_CACHED_TRIPLES:,})."
+            f"can hold ({upload_budget:,})."
         )
 
     upload_id = uuid.uuid4().hex
-    _cache.store(source_config(upload_id), graph)
+    _cache.store(source_config(upload_id), graph, upload=True)
 
     return {
         "upload_id":    upload_id,

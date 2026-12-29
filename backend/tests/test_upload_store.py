@@ -163,9 +163,9 @@ def test_unparseable_file_is_rejected_on_upload():
 
 
 def test_file_over_the_cache_limit_is_rejected(monkeypatch):
-    """A graph the cache could not keep would be lost at once."""
+    """A graph the upload budget could not keep would be lost at once."""
 
-    monkeypatch.setattr(graph_cache, "MAX_CACHED_TRIPLES", 0)
+    monkeypatch.setattr(graph_cache, "MAX_UPLOAD_TRIPLES", 0)
 
     with pytest.raises(UploadError, match="more than this server can hold"):
         save("dataset.ttl", TURTLE)

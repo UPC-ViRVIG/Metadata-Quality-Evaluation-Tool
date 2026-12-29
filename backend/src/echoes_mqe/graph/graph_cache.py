@@ -9,11 +9,16 @@ named sources that describe the same data share a single parsed graph.
 
 The cache holds at most MAX_CACHED_TRIPLES triples in total (set with
 the GRAPH_CACHE_MAX_TRIPLES environment variable), since a parsed graph
-takes roughly 1 KB of memory per triple. When a new graph would exceed
-the limit, the least recently used graphs are evicted; a graph larger
-than the whole limit is returned but not cached. Eviction only drops the
-cache's reference: an evaluation that is still using the graph keeps it
-until it finishes.
+takes roughly 1 KB of memory per triple. The total is split into two
+budgets that never evict from each other: MAX_UPLOAD_TRIPLES for
+uploaded files (UPLOAD_CACHE_MAX_TRIPLES, default half of the total),
+and the rest for file and SPARQL sources. Uploads need their own budget
+because the cache holds the only copy of an uploaded file: without it,
+loading a large source could push out a graph another user uploaded.
+When a new graph would exceed its budget, the least recently used graphs
+of that budget are evicted; a graph larger than its whole budget is
+returned but not cached. Eviction only drops the cache's reference: an
+evaluation that is still using the graph keeps it until it finishes.
 
 Scope-filtered subgraphs are intentionally not cached — filtering is
 cheap in-memory work, while the parsing and I/O it depends on is already
@@ -32,11 +37,14 @@ from collections import OrderedDict
 from rdflib import Graph
 
 MAX_CACHED_TRIPLES = int(os.environ.get("GRAPH_CACHE_MAX_TRIPLES", "5000000"))
+MAX_UPLOAD_TRIPLES = int(
+    os.environ.get("UPLOAD_CACHE_MAX_TRIPLES", str(MAX_CACHED_TRIPLES // 2))
+)
 
 _logger = logging.getLogger(__name__)
 
-# key -> (graph, triple count), least recently used first
-_cache: OrderedDict[str, tuple[Graph, int]] = OrderedDict()
+# key -> (graph, triple count, is an upload), least recently used first
+_cache: OrderedDict[str, tuple[Graph, int, bool]] = OrderedDict()
 _lock = threading.Lock()
 
 
@@ -46,6 +54,28 @@ def _make_key(source_config: dict) -> str:
     """
     canonical = json.dumps(source_config, sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def budget(upload: bool = False) -> int:
+    """
+    Return how many triples the uploads, or the other sources, may hold.
+
+    The upload budget is capped at the total, and the sources receive
+    whatever the uploads leave. Read on every call, so a changed limit
+    takes effect at once.
+
+    Parameters
+    ----------
+    upload : bool, default=False
+        True for the upload budget, False for file and SPARQL sources.
+
+    Returns
+    -------
+    int
+        The budget in triples.
+    """
+    uploads = max(0, min(MAX_UPLOAD_TRIPLES, MAX_CACHED_TRIPLES))
+    return uploads if upload else max(0, MAX_CACHED_TRIPLES - uploads)
 
 
 def get(source_config: dict) -> Graph | None:
@@ -61,28 +91,33 @@ def get(source_config: dict) -> Graph | None:
         return entry[0]
 
 
-def store(source_config: dict, graph: Graph) -> None:
+def store(source_config: dict, graph: Graph, upload: bool = False) -> None:
     """
     Store graph in the cache under the corresponding source_config.
 
-    Evicts the least recently used graphs while the total exceeds
-    MAX_CACHED_TRIPLES. A graph larger than the limit is not stored.
+    Evicts the least recently used graphs of the same budget while that
+    budget is exceeded, so an upload never evicts a source's graph and a
+    source never evicts an upload. A graph larger than its budget is not
+    stored. Pass upload=True for an uploaded file's graph.
     """
     key = _make_key(source_config)
     size = len(graph)
+    limit = budget(upload)
+    kind = "upload" if upload else "source"
     with _lock:
         if key in _cache:
             return
-        if size > MAX_CACHED_TRIPLES:
+        if size > limit:
             _logger.warning(
-                "Graph of %d triples exceeds the cache limit of %d; not cached.",
-                size, MAX_CACHED_TRIPLES,
+                "Graph of %d triples exceeds the %s cache limit of %d; not cached.",
+                size, kind, limit,
             )
             return
-        _cache[key] = (graph, size)
-        while sum(n for _, n in _cache.values()) > MAX_CACHED_TRIPLES:
-            _, (_, evicted) = _cache.popitem(last=False)
-            _logger.info("Evicted a cached graph of %d triples.", evicted)
+        _cache[key] = (graph, size, upload)
+        while sum(n for _, n, u in _cache.values() if u == upload) > limit:
+            oldest = next(k for k, (_, _, u) in _cache.items() if u == upload)
+            _, evicted, _ = _cache.pop(oldest)
+            _logger.info("Evicted a cached %s graph of %d triples.", kind, evicted)
 
 
 def get_or_load(source_config: dict, loader_fn) -> Graph:
