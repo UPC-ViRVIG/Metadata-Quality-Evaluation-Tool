@@ -16,6 +16,12 @@ import requests
 # the default keeps local development working unchanged.
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
+# Shared secret the backend checks when its own BACKEND_API_TOKEN is set
+# (see the backend's api/service_token.py). Give both the same value; when
+# unset no header is sent, which is what local development needs.
+_API_TOKEN = os.environ.get("BACKEND_API_TOKEN", "")
+_AUTH_HEADERS = {"X-API-Token": _API_TOKEN} if _API_TOKEN else {}
+
 
 class APIError(Exception):
     """Raised for any failure reaching or interpreting a backend response."""
@@ -40,7 +46,8 @@ def get_metrics() -> list[dict]:
     Returns list of {metric_id, name, description, dimension, weight}.
     """
     try:
-        response = requests.get(f"{BACKEND_URL}/metrics", timeout=10)
+        response = requests.get(f"{BACKEND_URL}/metrics", headers=_AUTH_HEADERS,
+                                timeout=10)
     except requests.ConnectionError:
         raise APIError("Cannot reach the backend. Make sure the FastAPI server is running.")
     except requests.Timeout:
@@ -58,7 +65,8 @@ def get_dimensions() -> list[dict]:
     Returns list of {name, description, tooltip}.
     """
     try:
-        response = requests.get(f"{BACKEND_URL}/dimensions", timeout=10)
+        response = requests.get(f"{BACKEND_URL}/dimensions", headers=_AUTH_HEADERS,
+                                timeout=10)
     except requests.ConnectionError:
         raise APIError("Cannot reach the backend.")
     except requests.Timeout:
@@ -75,7 +83,8 @@ def get_profiles() -> list[dict]:
     Returns list of {id, name, is_fallback, shapes}.
     """
     try:
-        response = requests.get(f"{BACKEND_URL}/profiles", timeout=10)
+        response = requests.get(f"{BACKEND_URL}/profiles", headers=_AUTH_HEADERS,
+                                timeout=10)
     except requests.ConnectionError:
         raise APIError("Cannot reach the backend.")
     except requests.Timeout:
@@ -108,7 +117,7 @@ def upload_profile(filename: str, content: bytes) -> dict:
             f"{BACKEND_URL}/profiles/upload",
             params={"filename": filename},
             data=content,
-            headers={"Content-Type": "application/octet-stream"},
+            headers={"Content-Type": "application/octet-stream", **_AUTH_HEADERS},
             timeout=120,
         )
     except requests.ConnectionError:
@@ -134,7 +143,7 @@ def delete_profile(profile_id: str) -> None:
     """
     try:
         response = requests.delete(f"{BACKEND_URL}/profiles/{profile_id}",
-                                   timeout=30)
+                                   headers=_AUTH_HEADERS, timeout=30)
     except requests.ConnectionError:
         raise APIError("Cannot reach the backend.")
     except requests.Timeout:
@@ -174,6 +183,7 @@ def get_export_csv(dataset_id: str, metric_id: str, category: str) -> bytes:
     try:
         response = requests.get(
             f"{BACKEND_URL}/export/{dataset_id}/{metric_id}/{category}",
+            headers=_AUTH_HEADERS,
             timeout=30,
         )
     except requests.ConnectionError:
@@ -220,6 +230,7 @@ def get_ontology(source: dict) -> dict:
         response = requests.post(
             f"{BACKEND_URL}/ontology",
             json=payload,
+            headers=_AUTH_HEADERS,
             timeout=60,
         )
     except requests.ConnectionError:
@@ -253,6 +264,7 @@ def run_evaluation(sources: list[dict], metric_ids: list[str]) -> list[dict]:
         response = requests.post(
             f"{BACKEND_URL}/evaluate",
             json=payload,
+            headers=_AUTH_HEADERS,
             # No timeout: the connectivity metric checks every distinct
             # URI in the dataset with no sampling, which can legitimately
             # take a long time on a large or host-concentrated dataset.
@@ -296,7 +308,8 @@ def check_before_run(sources: list[dict], metric_ids: list[str]) -> list[dict]:
     payload = _build_evaluation_payload(sources, metric_ids)
     try:
         response = requests.post(f"{BACKEND_URL}/evaluate/preflight",
-                                 json=payload, timeout=None)
+                                 json=payload, headers=_AUTH_HEADERS,
+                                 timeout=None)
     except requests.ConnectionError:
         raise APIError("Cannot reach the backend.")
 
@@ -367,6 +380,7 @@ def export_results(datasets: list[dict], sources: list[dict]) -> tuple[str, byte
         response = requests.post(
             f"{BACKEND_URL}/results/export",
             json=payload,
+            headers=_AUTH_HEADERS,
             timeout=120,
         )
     except requests.ConnectionError:
@@ -415,7 +429,7 @@ def import_results(archive_bytes: bytes) -> dict:
         response = requests.post(
             f"{BACKEND_URL}/results/import",
             data=archive_bytes,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **_AUTH_HEADERS},
             timeout=120,
         )
     except requests.ConnectionError:
@@ -522,7 +536,7 @@ def upload_source_file(filename: str, content: bytes) -> dict:
             f"{BACKEND_URL}/sources/upload",
             params={"filename": filename},
             data=content,
-            headers={"Content-Type": "application/octet-stream"},
+            headers={"Content-Type": "application/octet-stream", **_AUTH_HEADERS},
             timeout=300,
         )
     except requests.ConnectionError:

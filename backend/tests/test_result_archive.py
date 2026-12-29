@@ -121,6 +121,36 @@ def test_archive_records_provenance():
     assert archive["metrics_config"]["property_coverage"]["dimension"]
 
 
+def test_archive_never_carries_an_upload_id():
+    """Anyone holding an upload id could evaluate the uploaded graph."""
+
+    export_cache.clear()
+    dataset = _dataset()
+    dataset["source_config"] = {"type": "upload", "upload_id": "abc123",
+                                "filename": "secret.ttl"}
+    archive = build_archive([dataset])
+
+    assert archive["datasets"][0]["source_config"] == {
+        "type": "upload", "filename": "secret.ttl"
+    }
+    assert "abc123" not in json.dumps(archive)
+
+
+def test_import_drops_an_upload_id_from_older_archives():
+    """Archives written before the rule lose the id when read."""
+
+    export_cache.clear()
+    archive = build_archive([_dataset()])
+    archive["datasets"][0]["source_config"] = {
+        "type": "upload", "upload_id": "abc123", "filename": "secret.ttl"
+    }
+    parsed = parse_archive(archive)
+
+    assert parsed["datasets"][0]["source_config"] == {
+        "type": "upload", "filename": "secret.ttl"
+    }
+
+
 def test_export_rows_survive_cache_clear():
     """Uncapped export rows come back after the cache is emptied."""
 

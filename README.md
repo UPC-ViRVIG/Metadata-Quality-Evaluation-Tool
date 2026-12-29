@@ -131,7 +131,7 @@ Design points worth knowing:
 - **Scope filtering happens once, at engine level** — never inside individual metrics.
 - **Data sources use Strategy + Factory.** `RDFFileSource` and `SPARQLEndpointSource` both implement a single `load()` interface returning an `rdflib.Graph`. New source types are new strategy classes, not new branches.
 - **Metrics are plugins.** Each implements `evaluate(context) -> MetricResult`. Adding a metric means a plugin class, a registry entry, and a config entry — nothing else changes.
-- **The graph cache is a thread-safe singleton** keyed by a SHA-256 hash of the canonical source configuration (not by dataset id or label), so two differently-named sources pointing at the same data share one parsed graph. Its size is bounded by a total number of triples, set with the `GRAPH_CACHE_MAX_TRIPLES` environment variable (default 5,000,000); when a new graph would exceed it, the least recently used graphs are evicted, and a graph larger than the whole limit is evaluated but not cached. Scope-filtered subgraphs are deliberately *not* cached: filtering is cheap in-memory work, while the expensive parsing is already cached at the full-graph level.
+- **The graph cache is a thread-safe singleton** keyed by a SHA-256 hash of the canonical source configuration (not by dataset id or label), so two differently-named sources pointing at the same data share one parsed graph. Its size is bounded by a total number of triples, set with the `GRAPH_CACHE_MAX_TRIPLES` environment variable (default 5,000,000). The total is split into two budgets that never evict from each other: uploaded files get `UPLOAD_CACHE_MAX_TRIPLES` (default half the total) and file and SPARQL sources get the rest, because the cache holds the only copy of an upload and loading a large source must not push out a file another user uploaded. When a new graph would exceed its budget, the least recently used graphs of that budget are evicted, and a graph larger than its whole budget is evaluated but not cached. Scope-filtered subgraphs are deliberately *not* cached: filtering is cheap in-memory work, while the expensive parsing is already cached at the full-graph level.
 - **Recoverable metric failures return an error result rather than raising**, so a single broken metric never discards the results of the others.
 
 ---
@@ -264,7 +264,7 @@ Merging affects display only. Metric details keep a row for every class, and sco
 
 **7. Export violations.** Where a metric supports it, the detail view offers per-category CSV downloads — currently *Foundational and Format Consistency* and *Connectivity*. The on-screen samples are capped for readability, but the exported CSV contains the complete, uncapped set of rows.
 
-**8. Save a result.** After a run, a *Save Results* list appears under the Run button with one button per evaluated dataset. **Each export is a single dataset**, never a whole comparison, so saved results stay independent and can be recombined freely later. The archive holds that dataset's scores, all metric detail, the provenance of the run (source configuration, scope, timestamp, metric configuration snapshot), and the complete export rows behind the CSV downloads.
+**8. Save a result.** After a run, a *Save Results* list appears under the Run button with one button per evaluated dataset. **Each export is a single dataset**, never a whole comparison, so saved results stay independent and can be recombined freely later. The archive holds that dataset's scores, all metric detail, the provenance of the run (source configuration, scope, timestamp, metric configuration snapshot), and the complete export rows behind the CSV downloads. For an uploaded file the source configuration keeps the file name but never the `upload_id`, which would let anyone holding the archive evaluate the uploaded graph while the backend still has it.
 
 **9. Load a saved result.** *Import Results* in the **Saved Results** section reads an archive back. Each dataset in the file becomes a card with its own checkbox.
 
@@ -411,6 +411,8 @@ Ready-made configs are in [`backend/examples/configs/`](backend/examples/configs
 ## REST API Reference
 
 Interactive documentation is available at `http://127.0.0.1:8000/docs` while the backend is running.
+
+When the backend has `BACKEND_API_TOKEN` set, every endpoint below requires the same value in an `X-API-Token` header and answers `401` without it (see [Deployment](#deployment)). When it is unset, nothing is checked.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -568,18 +570,19 @@ Content-Type: application/octet-stream
 }
 ```
 
-The file is parsed on arrival and kept in memory only; nothing is written to disk. Use it as a source with `{"type": "upload", "upload_id": "…", "filename": "my_dataset.ttl"}`. The format is guessed from the extension and the file is parsed as it, so a file that is not readable RDF is refused here rather than at the first run. Only the final component of the supplied name is used and unsafe characters are replaced. The limit is 200 MB, and the file may have no more triples than the graph cache holds (`GRAPH_CACHE_MAX_TRIPLES`).
+The file is parsed on arrival and kept in memory only; nothing is written to disk. Use it as a source with `{"type": "upload", "upload_id": "…", "filename": "my_dataset.ttl"}`. The format is guessed from the extension and the file is parsed as it, so a file that is not readable RDF is refused here rather than at the first run. Only the final component of the supplied name is used and unsafe characters are replaced. The limit is 200 MB, and the file may have no more triples than the graph cache holds for uploads (`UPLOAD_CACHE_MAX_TRIPLES`, by default half of `GRAPH_CACHE_MAX_TRIPLES`).
 
 ### Status codes
 
 | Code | Meaning |
 | --- | --- |
+| `401` | `BACKEND_API_TOKEN` is set and the `X-API-Token` header is missing or different. |
 | `400` | A requested metric ID is not defined in the configuration, or a dataset's `metric_options` name an unknown metric, option or choice (user error). |
 | `422` | A dataset could not be loaded, or evaluation failed. |
 | `500` | A configured metric ID has no registered plugin — a configuration inconsistency, not user error. |
 | `404` | *(export only)* No export data exists for the requested combination; run `/evaluate` first. |
 | `400` | *(results import/export only)* The payload is not a readable archive, carries no datasets, or declares a schema version this tool does not support. |
-| `400` | *(upload only)* The file is empty, its name has nothing usable in it or no recognised extension, it cannot be parsed, or it has more triples than the graph cache holds. |
+| `400` | *(upload only)* The file is empty, its name has nothing usable in it or no recognised extension, it cannot be parsed, or it has more triples than the graph cache holds for uploads. |
 | `413` | *(upload only)* The file exceeds the 200 MB upload limit. |
 
 ### Export categories
@@ -751,8 +754,8 @@ Each application has its own container image, built from `backend/Dockerfile` an
 
 | Image | Port | Environment variables |
 | --- | --- | --- |
-| backend | 8000 | `GRAPH_CACHE_MAX_TRIPLES` (default 5,000,000) |
-| frontend | 8050 | `BACKEND_URL` (required, e.g. `http://mqe-backend:8000`), `PORT`, `GUNICORN_WORKERS` (2), `GUNICORN_THREADS` (4), `GUNICORN_TIMEOUT` (3600 s) |
+| backend | 8000 | `GRAPH_CACHE_MAX_TRIPLES` (default 5,000,000, the total), `UPLOAD_CACHE_MAX_TRIPLES` (the part of that total kept for uploads, default half), `BACKEND_API_TOKEN` (shared secret, see below) |
+| frontend | 8050 | `BACKEND_URL` (required, e.g. `http://mqe-backend:8000`), `BACKEND_API_TOKEN` (the same secret as the backend's), `PORT`, `GUNICORN_WORKERS` (2), `GUNICORN_THREADS` (4), `GUNICORN_TIMEOUT` (3600 s) |
 
 What a deployment must respect:
 
@@ -760,7 +763,7 @@ What a deployment must respect:
 - **Evaluations take a long time.** Any proxy or route in front of the frontend needs a timeout of about an hour (on OpenShift, `haproxy.router.openshift.io/timeout: 3600s`), and must accept request bodies of 200 MB for uploads.
 - **The backend needs outbound HTTP/HTTPS to any host:** Connectivity requests every URI in a dataset, and SPARQL sources query remote endpoints.
 - **Nothing is written to disk**, so no volume is needed. Uploads and added profiles are held in memory and lost when the backend restarts.
-- **Only the frontend should be reachable from outside.** The backend has no authentication.
+- **Only the frontend should be reachable from outside.** The backend has no user accounts. Keep it off any public route, and set the same long random `BACKEND_API_TOKEN` on both images (e.g. from one Secret, generated with `python -c "import secrets; print(secrets.token_urlsafe(32))"`): the backend then refuses any request that does not carry it in `X-API-Token`, so reaching the backend's address is not enough to use it. Unset, nothing is checked, which is what local development needs.
 
 ---
 

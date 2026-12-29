@@ -7,6 +7,8 @@
 #     BACKEND_URL         address of the backend, e.g. http://mqe-backend:8000
 #                         (required in a deployment; the default only works
 #                         when both run on one machine)
+#     BACKEND_API_TOKEN   the backend's shared secret, sent with every
+#                         request (required when the backend has one)
 #     PORT                port to listen on (default 8050)
 #     GUNICORN_WORKERS    worker processes (default 2)
 #     GUNICORN_THREADS    threads per worker (default 4)

@@ -6,6 +6,11 @@
 # Configuration (environment variables):
 #     GRAPH_CACHE_MAX_TRIPLES   triples the graph cache may hold in total
 #                               (default 5000000, about 3.5 GB of graphs)
+#     UPLOAD_CACHE_MAX_TRIPLES  the part of that total kept for uploaded
+#                               files (default half of it)
+#     BACKEND_API_TOKEN         shared secret; when set, every request
+#                               must carry it in the X-API-Token header
+#                               (give the frontend the same value)
 
 FROM python:3.14-slim
 

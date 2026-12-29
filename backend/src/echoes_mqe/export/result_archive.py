@@ -63,7 +63,8 @@ def build_archive(datasets: list[dict], created_by: str = "api") -> dict:
     datasets : list of dict
         Dataset results in the shape the evaluate response uses:
         dataset_id, label, overall_score, stats, metrics. May also
-        carry source_config and scope, which are stored as provenance.
+        carry source_config and scope, which are stored as provenance
+        (source_config without its upload id).
     created_by : str, default='api'
         Which entry point produced the archive, 'api' or 'cli'.
 
@@ -122,7 +123,7 @@ def build_archive(datasets: list[dict], created_by: str = "api") -> dict:
             "overall_score": dataset.get("overall_score"),
             "stats":         dataset.get("stats"),
             "class_groups":  dataset.get("class_groups") or [],
-            "source_config": dataset.get("source_config"),
+            "source_config": _provenance_source(dataset.get("source_config")),
             "scope":         dataset.get("scope"),
             "metric_options": dataset.get("metric_options") or {},
             "metrics":       metrics,
@@ -142,6 +143,32 @@ def build_archive(datasets: list[dict], created_by: str = "api") -> dict:
         },
         "datasets": archive_datasets,
     }
+
+
+def _provenance_source(source_config):
+    """
+    Return a source configuration without its upload id.
+
+    An upload id is the only thing needed to evaluate an uploaded graph
+    while the backend still holds it, so an archive passed to someone
+    else must not carry it. The file name stays as provenance. Applied
+    when reading as well, so archives written before this rule lose the
+    id on import.
+
+    Parameters
+    ----------
+    source_config : dict | None
+        The source configuration a dataset was evaluated from.
+
+    Returns
+    -------
+    dict | None
+        A copy without upload_id, or the value unchanged when it is not
+        a dict.
+    """
+    if not isinstance(source_config, dict):
+        return source_config
+    return {k: v for k, v in source_config.items() if k != "upload_id"}
 
 
 def _collect_metric_exports(dataset_id: str, metric_id: str) -> dict:
@@ -359,7 +386,7 @@ def _normalize_dataset(
     if not isinstance(label, str) or not label.strip():
         label = original_id or f"Imported dataset {index + 1}"
 
-    source_config = raw.get("source_config")
+    source_config = _provenance_source(raw.get("source_config"))
     exports = _normalize_exports(raw.get("exports"))
     metrics = []
     dropped = []
