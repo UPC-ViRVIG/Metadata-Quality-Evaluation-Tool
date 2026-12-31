@@ -9,9 +9,11 @@ carries a language tag at all, and whether more than one language is
 actually present. A resource can be thoroughly tagged and still monolingual, so
 depth and breadth are scored independently and then combined.
 
-Language tags are checked against a simplified BCP 47 pattern. For
-display the distribution is capped at MAX_LANGUAGES columns, with the
-remaining languages collapsed into a single "other" bucket.
+Language tags are checked against BCP 47 and its registered subtags
+(metrics/language_tags.py); text with an invalid tag, such as "english",
+counts as untagged. For display the distribution is capped at
+MAX_LANGUAGES columns, with the remaining languages collapsed into a
+single "other" bucket.
 
 Score
 -----
@@ -41,11 +43,11 @@ resource; general_info reports how many such literals there are.
 """
 
 from collections import defaultdict
-import re
 
 from rdflib import Graph, URIRef, Literal, BNode
 from rdflib.namespace import RDF, XSD
 
+from echoes_mqe.metrics.language_tags import language_tag_problem
 from echoes_mqe.metrics.metric_plugin import MetricPlugin
 from echoes_mqe.models.dataset_context import DatasetContext
 from echoes_mqe.models.metric_result import MetricResult
@@ -56,7 +58,8 @@ MAX_LANGUAGES = 10
 
 # Version 2 counts textual literals only; version 1 counted every literal.
 # Version 3 also counts the text on blank nodes a resource owns.
-SCORING_VERSION = 3
+# Version 4 accepts only language tags made of registered subtags.
+SCORING_VERSION = 4
 
 # Datatypes of literals that hold text. Language-tagged literals have no
 # datatype in RDFLib, so None covers them as well as plain literals.
@@ -66,12 +69,6 @@ TEXTUAL_DATATYPES = {
     XSD.normalizedString,
     XSD.token,
 }
-
-_BCP47_RE = re.compile(r"^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$")
-
-def _is_valid_bcp47(tag: str) -> bool:
-    """Return True if tag conforms to BCP 47 (simplified check)."""
-    return bool(_BCP47_RE.match(tag))
 
 def _blank_node_owners(graph: Graph) -> dict:
     """
@@ -201,7 +198,7 @@ def _collect_resource_data(graph: Graph) -> tuple[dict, int]:
 
         lang = obj.language 
         if lang:
-            if not _is_valid_bcp47(lang):          
+            if language_tag_problem(lang):
                 resources[uri]["untagged_count"] += 1 
                 continue
             resources[uri]["tagged_count"] += 1
