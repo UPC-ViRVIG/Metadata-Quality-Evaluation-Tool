@@ -33,7 +33,9 @@ _SUB_SCORE_TOOLTIPS = {
     "language_tag_format": (
         "Checks that language tags on text literals conform to BCP 47 "
         "— the international standard for language codes. "
-        "'en' and 'fr-BE' are valid; 'english' and 'ENG' are not."
+        "'en' and 'fr-BE' are valid; 'english' and 'ENG' are not. "
+        "Texts written in an unexpected alphabet are listed separately "
+        "and do not affect the score."
     ),
     "structural_issues": (
         "Checks for blank node subjects (resources without a URI), "
@@ -79,6 +81,7 @@ def render(metric: dict, datasets: list[dict]) -> html.Div:
         _sub_scores_section(ds_details),
         # Detail sections rendered on demand when the user clicks a bar
         html.Div(id="ffc-drilldown-panel"),
+        _script_mismatch_section(ds_details, comparison),
         _export_section(ds_details),
     ])
 
@@ -383,9 +386,12 @@ def _language_tag_section(
             style={"fontSize": "0.82rem"},
         ))
         for tag_entry in lt.get("invalid_tags", []):
+            # Results saved by older versions carry no reason
+            reason = tag_entry.get("reason")
             invalid_tag_rows.append(
                 html.Li(
                     f"'{tag_entry['tag']}' — {tag_entry['count']:,} occurrences"
+                    + (f" — {reason}" if reason else "")
                     + (f" ({prefix.rstrip(': ')})" if comparison else ""),
                     style={"fontSize": "0.82rem"},
                 )
@@ -410,6 +416,53 @@ def _language_tag_section(
                               style={"fontSize": "0.85rem"}))
 
     return panel_card(content)
+
+
+def _script_mismatch_section(
+    ds_details: list[dict],
+    comparison: bool,
+) -> html.Div:
+    """
+    Warning listing texts written in another alphabet than their
+    language tag implies.
+
+    Shown without a click, unlike the other sections: these texts are
+    not violations, so the overview chart has no bar for them. Empty
+    when no dataset has any, or for results saved before the check.
+    """
+    content = []
+    for d in ds_details:
+        mismatch = (d["details"].get("language_tag_format", {})
+                    .get("script_mismatch", {}))
+        count = mismatch.get("count", 0)
+        if not count:
+            continue
+        prefix = f"{d['label']}: " if comparison else ""
+        samples = mismatch.get("samples", [])[:10]
+        shown = f" (showing {len(samples)})" if count > len(samples) else ""
+        content += [
+            html.P(f"{prefix}{count:,} {'text' if count == 1 else 'texts'}"
+                   f"{shown}",
+                   className="text-muted mt-2 mb-1",
+                   style={"fontSize": "0.82rem"}),
+            _samples_table(samples, ["subject", "property", "value", "tag"]),
+        ]
+
+    if not content:
+        return html.Div()
+
+    return panel_card([
+        section_label("Possible wrong language tags"),
+        html.P(
+            "These texts are mostly written in another alphabet than their "
+            "language tag suggests, such as Japanese text tagged 'en'. "
+            "The tag may be wrong, or the text may be a foreign name. "
+            "This is a warning only and does not affect the score.",
+            className="text-muted mb-1",
+            style={"fontSize": "0.82rem"},
+        ),
+        *content,
+    ])
 
 
 def _structural_section(
@@ -457,11 +510,12 @@ def _structural_section(
     return panel_card(content)
 
 
-# Human-readable labels for each export category
+# Human-readable labels for each export category, in button order
 _EXPORT_LABELS = {
     "uri_validity":         "URI Validity violations",
     "datatype_correctness": "Datatype Correctness violations",
     "language_tag_format":  "Language Tag violations",
+    "script_mismatch":      "Possible wrong language tags",
     "structural_issues":    "Structural Issues violations",
 }
 
@@ -502,7 +556,12 @@ def _export_section(ds_details: list[dict]) -> html.Div:
     for d in ds_details:
         dataset_id        = d.get("dataset_id", "")
         label             = d.get("label", dataset_id)
-        exports_available = d.get("exports_available") or []
+        # Imported results list their categories alphabetically
+        order             = list(_EXPORT_LABELS)
+        exports_available = sorted(
+            d.get("exports_available") or [],
+            key=lambda c: order.index(c) if c in order else len(order),
+        )
         legacy_rows       = d["details"].get("export", [])
 
         row_content = []

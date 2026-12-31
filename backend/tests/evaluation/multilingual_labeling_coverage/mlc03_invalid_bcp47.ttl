@@ -7,8 +7,8 @@
 #
 # Purpose: verify that _collect_resource_data routes literals with
 # syntactically invalid language tags through the untagged path
-# (untagged_count++), not the tagged path. The _is_valid_bcp47 regex is:
-#   ^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$
+# (untagged_count++), not the tagged path. Tags are checked by
+# language_tag_problem in metrics/language_tags.py.
 #
 # Important: invalid tags must also be valid Turtle language tag syntax
 # (^[a-zA-Z]+(-[a-zA-Z0-9]+)*$), since the Turtle parser validates tags

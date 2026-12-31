@@ -587,13 +587,14 @@ The file is parsed on arrival and kept in memory only; nothing is written to dis
 
 ### Export categories
 
-`exports_available` on each metric result lists the categories that can be downloaded, or `null` when the metric does not support export. Currently `foundational_format_consistency` is the only metric that exports; it exposes four categories:
+`exports_available` on each metric result lists the categories that can be downloaded, or `null` when the metric does not support export. Currently `foundational_format_consistency` is the only metric that exports; it exposes five categories:
 
 | Category | Contents |
 | --- | --- |
 | `uri_validity` | Malformed or non-dereferenceable URIs. |
 | `datatype_correctness` | Literals whose value does not match their declared datatype. |
-| `language_tag_format` | Language tags that are not valid BCP 47. |
+| `language_tag_format` | Language tags that are not valid BCP 47, or that use subtags missing from the IANA registry (`english`, `en-UK`), with the reason. |
+| `script_mismatch` | Texts mostly written in another alphabet than their language tag implies. A warning only: it does not affect the score. |
 | `structural_issues` | Blank nodes and empty literals. |
 
 Export rows are cached in memory during `/evaluate`, keyed by `(dataset_id, metric_id, category)`, and re-running an evaluation overwrites the entries for that dataset. The cache is process-local: it is emptied when the backend restarts, which is what a results archive protects against — importing one writes its rows back into the cache.
@@ -635,6 +636,8 @@ backend/
     metrics/
         metric_plugin.py          shared plugin interface
         metric_registry.py        identifier -> plugin class registry
+        language_tags.py          language tag checks shared by the metrics
+        language_subtags.json     registered subtags, built by tools/build_language_subtags.py
         plugins/                  one file per metric
         shapes/                   SHACL profiles (EDM, core)
     models/                  Request, response, and internal models

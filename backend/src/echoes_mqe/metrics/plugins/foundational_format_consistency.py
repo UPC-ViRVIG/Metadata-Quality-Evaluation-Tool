@@ -16,7 +16,10 @@ formatted, independent of any schema or vocabulary:
    declared XSD datatype.
 
 3. Language Tag Format
-   Checks whether language tags on literals conform to BCP 47.
+   Checks whether language tags on literals conform to BCP 47 and use
+   registered subtags (metrics/language_tags.py). Texts that look
+   written in another script than their tag implies are listed as a
+   warning, which never changes the score.
 
 4. Structural Issues
    Checks for blank node subjects, duplicate property values, and
@@ -35,6 +38,9 @@ Class violation rates are computed at the resource level — the
 proportion of resources in each class that have at least one violation
 of that type.
 
+Version 1 accepted any tag shaped like one, such as "english" or
+"en-UK". Results carry scoring_version so the two can be told apart.
+
 Export
 ------
 This metric stores the complete (uncapped) violation lists in the
@@ -42,7 +48,7 @@ export cache during evaluate(). The frontend receives only capped
 samples (MAX_SAMPLES per area) for display. Full lists are available
 via GET /export/{dataset_id}/foundational_format_consistency/{category}
 where category is one of: uri_validity, datatype_correctness,
-language_tag_format, structural_issues.
+language_tag_format, script_mismatch, structural_issues.
 
 Each export row includes dataset_label as the first column so exported
 files are self-identifying without exposing the internal session UUID.
@@ -56,6 +62,10 @@ from urllib.parse import urlparse
 from rdflib import Graph, URIRef, Literal, BNode
 from rdflib.namespace import RDF, XSD
 
+from echoes_mqe.metrics.language_tags import (
+    has_script_mismatch,
+    language_tag_problem,
+)
 from echoes_mqe.metrics.metric_plugin import MetricPlugin
 from echoes_mqe.models.dataset_context import DatasetContext
 from echoes_mqe.models.metric_result import MetricResult
@@ -66,10 +76,8 @@ from echoes_mqe.export import export_cache
 # The full lists are stored in the export cache separately.
 MAX_SAMPLES = 50
 
-_BCP47_PATTERN = re.compile(
-    r"^[a-zA-Z]{2,8}"
-    r"(-[a-zA-Z0-9]{1,8})*$"
-)
+# Version 2 checks language tags against the registered subtags.
+SCORING_VERSION = 2
 
 _XSD_VALIDATORS = {
     str(XSD.integer):            re.compile(r"^[+-]?\d+$"),
@@ -94,6 +102,7 @@ EXPORT_CATEGORIES = [
     "uri_validity",
     "datatype_correctness",
     "language_tag_format",
+    "script_mismatch",
     "structural_issues",
 ]
 
@@ -139,22 +148,6 @@ def _is_valid_uri(uri: str) -> tuple[bool, str]:
         return True, ""
     except Exception as e:
         return False, f"URI parse error: {e}"
-
-
-def _is_valid_lang_tag(tag: str) -> bool:
-    """
-    Check whether a language tag conforms to BCP 47.
-
-    Parameters
-    ----------
-    tag : str
-        The language tag to validate.
-
-    Returns
-    -------
-    bool
-    """
-    return bool(_BCP47_PATTERN.match(tag))
 
 
 def _is_valid_datatype_value(value: str, datatype: str) -> bool:
@@ -313,7 +306,7 @@ def _lang_export_rows(
     -------
     list of dict
         Each dict has keys: dataset_label, subject, property, value,
-        invalid_tag.
+        invalid_tag, reason.
     """
     return [
         {
@@ -322,6 +315,40 @@ def _lang_export_rows(
             "property":      s["property"],
             "value":         s["value"],
             "invalid_tag":   s["tag"],
+            "reason":        s["reason"],
+        }
+        for s in issues
+    ]
+
+
+def _script_export_rows(
+    issues: list[dict],
+    dataset_label: str,
+) -> list[dict]:
+    """
+    Build export rows for the script_mismatch category.
+
+    Parameters
+    ----------
+    issues : list of dict
+        Full list of script mismatch dicts from _collect().
+    dataset_label : str
+        Human-readable dataset label included as the first column of
+        every row so the exported file is self-identifying.
+
+    Returns
+    -------
+    list of dict
+        Each dict has keys: dataset_label, subject, property, value,
+        tag.
+    """
+    return [
+        {
+            "dataset_label": dataset_label,
+            "subject":       s["subject"],
+            "property":      s["property"],
+            "value":         s["value"],
+            "tag":           s["tag"],
         }
         for s in issues
     ]
@@ -396,6 +423,7 @@ def _collect(graph: Graph) -> dict:
         uri_issues      — complete list of URI violation dicts
         datatype_issues — complete list of datatype violation dicts
         lang_issues     — complete list of language tag violation dicts
+        script_issues   — complete list of script mismatch dicts
         blank_subjects  — complete list of blank node subject dicts
         empty_literals  — complete list of empty literal dicts
         all_uris        — total count of URI positions checked
@@ -406,6 +434,7 @@ def _collect(graph: Graph) -> dict:
     uri_issues: list[dict] = []
     datatype_issues: list[dict] = []
     lang_issues: list[dict] = []
+    script_issues: list[dict] = []
     blank_subjects: list[dict] = []
     empty_literals: list[dict] = []
 
@@ -477,8 +506,17 @@ def _collect(graph: Graph) -> dict:
 
             if obj.language:
                 all_lang += 1
-                if not _is_valid_lang_tag(obj.language):
+                reason = language_tag_problem(obj.language)
+                if reason:
                     lang_issues.append({
+                        "subject":  subject_str,
+                        "property": predicate_str,
+                        "value":    value_str[:200],
+                        "tag":      obj.language,
+                        "reason":   reason,
+                    })
+                elif has_script_mismatch(obj.language, value_str):
+                    script_issues.append({
                         "subject":  subject_str,
                         "property": predicate_str,
                         "value":    value_str[:200],
@@ -496,6 +534,7 @@ def _collect(graph: Graph) -> dict:
         "uri_issues":      uri_issues,
         "datatype_issues": datatype_issues,
         "lang_issues":     lang_issues,
+        "script_issues":   script_issues,
         "blank_subjects":  blank_subjects,
         "empty_literals":  empty_literals,
         "all_uris":        all_uris,
@@ -637,6 +676,10 @@ def _compute_language_tag_format(raw: dict) -> tuple[float, dict]:
     proportion of resources in each class that have at least one
     invalid language tag, regardless of how many they have.
 
+    Script mismatches are reported under script_mismatch only. They are
+    a hint, not a violation, so neither the score nor the rates count
+    them.
+
     Parameters
     ----------
     raw : dict
@@ -669,9 +712,13 @@ def _compute_language_tag_format(raw: dict) -> tuple[float, dict]:
         "total_lang_literals": total,
         "invalid_count":       invalid_count,
         "invalid_tags": [
-            {"tag": tag, "count": cnt}
+            {"tag": tag, "count": cnt, "reason": language_tag_problem(tag)}
             for tag, cnt in sorted(tag_counts.items(), key=lambda x: x[1], reverse=True)
         ],
+        "script_mismatch": {
+            "count":   len(raw["script_issues"]),
+            "samples": raw["script_issues"][:MAX_SAMPLES],
+        },
         "invalid_by_property": [
             {"property": p, "label": _local_name(p), "count": c}
             for p, c in sorted(by_property.items(), key=lambda x: x[1], reverse=True)
@@ -838,11 +885,16 @@ class FoundationalFormatConsistencyMetric(MetricPlugin):
             _lang_export_rows(raw["lang_issues"], dataset_label),
         )
         export_cache.store(
+            dataset_id, METRIC_ID, "script_mismatch",
+            _script_export_rows(raw["script_issues"], dataset_label),
+        )
+        export_cache.store(
             dataset_id, METRIC_ID, "structural_issues",
             struct_export,
         )
 
         details = {
+            "scoring_version": SCORING_VERSION,
             "scores": {
                 "uri_validity":         uri_score,
                 "datatype_correctness": dtype_score,

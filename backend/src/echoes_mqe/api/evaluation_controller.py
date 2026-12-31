@@ -518,7 +518,9 @@ def export_csv(dataset_id: str, metric_id: str, category: str, label: str = ""):
     filename = f"{safe_label}_{metric_id}_{category}.csv"
 
     return StreamingResponse(
-        io.StringIO(csv_content),
+        # The byte order mark makes Excel read the file as UTF-8; without
+        # it, non-Latin text appears garbled.
+        io.StringIO("\ufeff" + csv_content),
         media_type="text/csv",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',

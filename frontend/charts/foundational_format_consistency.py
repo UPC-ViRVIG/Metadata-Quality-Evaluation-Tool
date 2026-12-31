@@ -668,6 +668,21 @@ def datatype_bar(ds_details: list[dict]) -> go.Figure | None:
     return fig
 
 
+def _share_label(value: int, total: int) -> str:
+    """
+    Format a share as a percentage that never rounds to 0% or 100%
+    unless it is exactly that, so a few invalid tags stay visible.
+    """
+    if value == total:
+        return "100%"
+    share = 100 * value / total
+    if share > 99.99:
+        return ">99.99%"
+    if share < 0.01:
+        return "<0.01%"
+    return f"{share:.2f}%"
+
+
 def language_tag_donut(ds_details: list[dict]) -> go.Figure:
     """
     Donut chart showing valid vs invalid language-tagged literals.
@@ -731,11 +746,12 @@ def language_tag_donut(ds_details: list[dict]) -> go.Figure:
             labels=labels,
             marker_colors=colors,
             hole=0.55,
-            textinfo="percent",
+            text=[_share_label(v, sum(values)) for v in values],
+            textinfo="text",
             hovertemplate=(
                 "<b>%{label}</b><br>"
                 "Count: %{value:,}<br>"
-                "Share: %{percent}<extra></extra>"
+                "Share: %{text}<extra></extra>"
             ),
             showlegend=False,   # legend handled by dummy traces below
         )
